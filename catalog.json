@@ -1,5 +1,5 @@
 {
-  "rev": 2,
+  "rev": 3,
   "apps": [
     {
       "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
