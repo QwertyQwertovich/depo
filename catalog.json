@@ -1,0 +1,87 @@
+{
+  "rev": 2,
+  "apps": [
+    {
+      "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
+      "category": { "ru": "Транспорт", "en": "Transport" },
+      "tagline": { "ru": "Маршруты по железным дорогам Европы", "en": "Rail routes across Europe" },
+      "about": {
+        "ru": "Поиск поездок с пересадками и промежуточными остановками, карта вариантов, табло станций, живое время и платформы.\n\n• Офлайн-расписание Германии прямо на телефоне\n• Туда и обратно, объезд нескольких городов\n• Уведомления об отправлении, пересадке и опозданиях\n• Маршрутом можно поделиться ссылкой",
+        "en": "Find trips with transfers and stops on the way, compare options on a map, check station boards, live times and platforms.\n\n• Offline timetable for Germany right on the phone\n• Return trips and tours through several cities\n• Alerts for departures, transfers and delays\n• Share a route as a link"
+      },
+      "repo": "QwertyQwertovich/railnav", "source": "", "asset": "RailNav.apk", "minSdk": 26,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "svetopis", "pkg": "de.kadr", "name": { "ru": "Светопись", "en": "Svetopis" }, "color": "#8A3FA0", "shots": 1,
+      "category": { "ru": "Инструменты", "en": "Tools" },
+      "tagline": { "ru": "Камера с ручным управлением и RAW", "en": "A manual camera with RAW" },
+      "about": {
+        "ru": "Выдержка, ISO, фокус и баланс белого руками или по своей программной линии. Сделана для nubia NX725J, работает и на других телефонах с ручным режимом камеры.\n\n• JPG, RAW и RAW+JPG\n• Все модули, серия, брекетинг, видео\n• Своя галерея с редактором\n• Гистограмма, сетка, уровень",
+        "en": "Set shutter, ISO, focus and white balance by hand or follow your own program line. Made for the nubia NX725J, it also runs on other phones with manual camera control.\n\n• JPG, RAW and RAW+JPG\n• All lenses, burst, bracketing, video\n• Built-in gallery and editor\n• Histogram, grid, level"
+      },
+      "repo": "QwertyQwertovich/svetopis", "source": "", "asset": "Svetopis.apk", "minSdk": 29,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "telemetry", "pkg": "de.telemetry", "name": { "ru": "Телеметрия", "en": "Telemetry" }, "color": "#C77F12", "shots": 3,
+      "category": { "ru": "Инструменты", "en": "Tools" },
+      "tagline": { "ru": "GPS, сеть, датчики и температуры с записью", "en": "GPS, network, sensors and temperatures, with recording" },
+      "about": {
+        "ru": "Всё, что телефон знает о себе и о мире вокруг: спутники, соты и Wi-Fi, датчики движения, температуры и нагрузка.\n\n• Запись в CSV, GPX и KML, в том числе с погашенным экраном\n• Угломер, компас, шумомер, металлоискатель, люксметр\n• Точные координаты накоплением и путь без GPS\n• Данные остаются на телефоне",
+        "en": "Everything the phone knows about itself and its surroundings: satellites, cells and Wi-Fi, motion sensors, temperatures and load.\n\n• Records to CSV, GPX and KML, even with the screen off\n• Inclinometer, compass, sound meter, metal detector, light meter\n• Averaged precise coordinates and a path without GPS\n• The data stays on the phone"
+      },
+      "repo": "QwertyQwertovich/depo", "source": "apps/telemetry", "tagPrefix": "telemetry-", "asset": "Telemetry.apk", "minSdk": 31,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "otschet", "pkg": "de.elapsed", "name": { "ru": "Отсчёт", "en": "Elapsed" }, "color": "#2E6B5E", "shots": 1,
+      "category": { "ru": "Инструменты", "en": "Tools" },
+      "tagline": { "ru": "Сколько времени прошло с запуска", "en": "How much time has passed since you started" },
+      "about": {
+        "ru": "Нажмите «Запустить» и смотрите, сколько прошло.\n\n• Счётчик висит в уведомлении столько, сколько нужно\n• Отметки через выбранное время\n• История прошлых запусков",
+        "en": "Tap Start and watch how much time has passed.\n\n• The counter stays in a notification for as long as you need\n• Alerts at the times you choose\n• History of past starts"
+      },
+      "repo": "QwertyQwertovich/depo", "source": "apps/otschet", "tagPrefix": "otschet-", "asset": "Otschet.apk", "minSdk": 26,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "perron", "pkg": "de.perron", "name": { "ru": "Перрон", "en": "Perron" }, "color": "#2B5F8A", "shots": 2,
+      "category": { "ru": "Инструменты", "en": "Tools" },
+      "tagline": { "ru": "Домашний экран со списком по алфавиту", "en": "A home screen with an alphabetical app list" },
+      "about": {
+        "ru": "Лаунчер без лишнего.\n\n• Одна сетка для приложений и виджетов\n• Свайп вверх: все приложения по алфавиту, поиск и колонка букв\n• Свайп влево: приложения по числу запусков\n• Размер сетки и подписи настраиваются",
+        "en": "A launcher without the clutter.\n\n• One grid for apps and widgets\n• Swipe up for all apps in alphabetical order, with search and a letter column\n• Swipe left for apps sorted by number of launches\n• Adjustable grid size and labels"
+      },
+      "repo": "QwertyQwertovich/depo", "source": "apps/perron", "tagPrefix": "perron-", "asset": "Perron.apk", "minSdk": 29,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "zelevar", "pkg": "ru.local.zelevar", "name": { "ru": "Зельевар", "en": "Potion Brewer" }, "color": "#6B48D8", "shots": 3,
+      "category": { "ru": "Игры", "en": "Games" },
+      "tagline": { "ru": "Головоломка: рассортируйте зелья", "en": "A cozy potion sorting puzzle" },
+      "about": {
+        "ru": "Переливайте зелья, пока в каждой колбе не останется один цвет. Каждый из 1000 уровней проверен решателем.\n\n• 10 глав и генератор уровней после тысячного\n• Магазин оформления за звёзды\n• Работает без сети, без рекламы\n• 8 языков",
+        "en": "Pour potions until every flask holds a single colour. A solver has checked each of the 1000 levels.\n\n• 10 chapters, plus a level generator after level 1000\n• A design shop paid for with stars\n• Works offline, no ads\n• 8 languages"
+      },
+      "repo": "QwertyQwertovich/zelevar", "source": "", "asset": "Zelevar.apk", "minSdk": 21,
+      "cert": "2d54aa7385c9b710e3726187af0083c6febefd1dc2112bcef35befba340ba6a7"
+    },
+    {
+      "id": "depo", "pkg": "de.depo", "name": { "ru": "Депо", "en": "Depo" }, "color": "#12805C", "shots": 2,
+      "category": { "ru": "Прочее", "en": "Other" },
+      "tagline": { "ru": "Этот магазин", "en": "This store" },
+      "about": {
+        "ru": "Приложения и сайты QwertyQwertovich в одном месте. Новые версии берутся из релизов на GitHub, перед установкой сверяются сумма и подпись файла.",
+        "en": "Apps and sites by QwertyQwertovich in one place. New versions come from GitHub releases, and the file's checksum and signature are verified before installing."
+      },
+      "repo": "QwertyQwertovich/depo", "source": "store", "tagPrefix": "depo-", "asset": "Depo.apk", "minSdk": 26,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    }
+  ],
+  "sites": [
+    { "id": "bucket", "name": { "ru": "Бакет", "en": "Bucket" }, "tagline": { "ru": "Тамагочи-парк петербургских трамваев. Вход через Telegram", "en": "A tamagotchi fleet of St Petersburg trams. Sign in with Telegram, in Russian" }, "url": "https://bucket.alexkharitonov.dev/bucket_game/" },
+    { "id": "zelevar", "name": { "ru": "Зельевар онлайн", "en": "Potion Brewer online" }, "tagline": { "ru": "Та же головоломка прямо в браузере", "en": "The same puzzle right in the browser" }, "url": "https://qwertyqwertovich.github.io/zelevar/" },
+    { "id": "electro", "name": { "ru": "Карта электротранспорта", "en": "Electric transport map" }, "tagline": { "ru": "Трамваи, троллейбусы и метро по городам мира", "en": "Trams, trolleybuses and metros of the world, in Russian" }, "url": "https://qwertyqwertovich.github.io/electro-map/" }
+  ]
+}

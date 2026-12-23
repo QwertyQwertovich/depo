@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESC}}">
+<meta name="theme-color" content="#0a3b2c">
+<link rel="canonical" href="{{URL}}">
+<meta property="og:type" content="website"><meta property="og:url" content="{{URL}}">
+<meta property="og:title" content="{{TITLE}}"><meta property="og:description" content="{{DESC}}">
+<meta property="og:image" content="{{IMAGE}}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{UP}}icons/depo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="{{UP}}style.css">
+<script>var L;try{L=localStorage.getItem('lang')}catch(e){}L=L||(/^(ru|be|uk|kk)/.test(navigator.language||'')?'ru':'en');document.documentElement.lang=L</script>
+</head>
+<body>
+<div class="top"><div class="wrap"><a class="home" href="{{UP}}./"><img src="{{UP}}icons/depo.svg" alt="" width="34" height="34"><span class="ru">Депо</span><span class="en">Depo</span></a>
+<button id="lang"><span class="ru">English</span><span class="en">Русский</span></button></div></div>
+{{BODY}}
+<footer class="wrap"><a href="https://github.com/QwertyQwertovich/depo">GitHub</a></footer>
+<div id="toast" role="status"></div>
+<script src="{{UP}}site.js"></script>
+</body>
+</html>

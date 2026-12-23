@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Telemetry</string>
+    <color name="icon_bg">#10151B</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/icon_bg</item></style>
+</resources>
