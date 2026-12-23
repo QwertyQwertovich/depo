@@ -164,6 +164,8 @@ def main():
             about[l] = s
         shots = "".join(f'<button class="shot {l}"><img src="../shots/{i}/{l}-{n}.webp" alt="Screenshot {n}" width="540" height="1152"{" loading=lazy" if n > 2 else ""}></button>' for l in ("ru", "en") for n in range(1, a["shots"] + 1))
         src = f'https://github.com/{a["repo"]}' + (f'/tree/main/{a["source"]}' if a["source"] else "")
+        # у приложения в общем репозитории без папки исходников показывать нечего
+        source = "" if a["repo"] == store["repo"] and not a["source"] else f'<div><dt>{both({"ru": "Исходники", "en": "Source"})}</dt><dd><a href="{src}">GitHub</a></dd></div>'
         intent = f"intent://qwertyqwertovich.github.io/depo/{i}/#Intent;scheme=https;package=de.depo;S.browser_fallback_url={SITE.replace(':', '%3A').replace('/', '%2F')}%2Fdepo%2F;end"
         opn = "" if a is store else f'<a class="btn quiet android" href="{intent}">{both({"ru": "Открыть в «Депо»", "en": "Open in Depo"})}</a>'
         page(f"{i}/index.html", f'{t(a["name"], "ru")} · {t(a["name"], "en")}' if t(a["name"], "ru") != t(a["name"], "en") else t(a["name"], "ru"),
@@ -176,7 +178,7 @@ def main():
 <dl><div><dt>{both({"ru": "Версия", "en": "Version"})}</dt><dd class="ver" data-app="{i}">{r["version"] if r else "—"}</dd></div>
 <div><dt>{both({"ru": "Обновлено", "en": "Updated"})}</dt><dd class="date" data-app="{i}">{r["date"] if r else "—"}</dd></div>
 <div><dt>Android</dt><dd>{ANDROID[a["minSdk"]]}+</dd></div>
-<div><dt>{both({"ru": "Исходники", "en": "Source"})}</dt><dd><a href="{src}">GitHub</a></dd></div></dl>
+{source}</dl>
 </main></article><dialog id="zoom"><img alt=""></dialog>{script}''', "../")
     print("готово:", ", ".join(f'{k} {v["version"] if v else "нет релиза"}' for k, v in rel.items()))
 

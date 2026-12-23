@@ -1,5 +1,5 @@
 {
-  "rev": 3,
+  "rev": 4,
   "apps": [
     {
       "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
@@ -10,6 +10,18 @@
         "en": "Find trips with transfers and stops on the way, compare options on a map, check station boards, live times and platforms.\n\n• Offline timetable for Germany right on the phone\n• Return trips and tours through several cities\n• Alerts for departures, transfers and delays\n• Share a route as a link"
       },
       "repo": "QwertyQwertovich/railnav", "source": "", "asset": "RailNav.apk", "minSdk": 26,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "transit", "pkg": "de.transitlive.app", "name": "Transit Live", "color": "#D0021B", "shots": 3,
+      "icon": "https://qwertyqwertovich.github.io/depo/icons/transit.png",
+      "category": { "ru": "Транспорт", "en": "Transport" },
+      "tagline": { "ru": "Живая карта транспорта Европы и мира", "en": "A live map of public transport in Europe and beyond" },
+      "about": {
+        "ru": "Поезда, метро, трамваи, автобусы и паромы движутся по карте по расписанию с поправкой на задержки.\n\n• Табло остановок, рейсы с путями и задержками\n• Маршруты, в том числе между странами\n• Скачанные регионы Германии, Нидерландов и Швейцарии работают без интернета\n• Уведомления о поездке и виджеты\n• Русский, немецкий и английский",
+        "en": "Trains, metros, trams, buses and ferries move on the map by timetable, corrected for delays.\n\n• Stop boards, trips with platforms and delays\n• Routes, including between countries\n• Downloaded regions of Germany, the Netherlands and Switzerland work offline\n• Trip notifications and widgets\n• English, German and Russian"
+      },
+      "repo": "QwertyQwertovich/depo", "source": "", "tagPrefix": "transit-", "asset": "TransitLive.apk", "minSdk": 26,
       "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
     },
     {
@@ -80,6 +92,7 @@
     }
   ],
   "sites": [
+    { "id": "transit", "name": "Transit Live", "icon": "https://qwertyqwertovich.github.io/depo/icons/transit.png", "tagline": { "ru": "Живая карта транспорта Европы и мира в браузере", "en": "A live map of public transport in Europe and beyond" }, "url": "https://transit.alexkharitonov.dev/" },
     { "id": "bucket", "name": { "ru": "Бакет", "en": "Bucket" }, "tagline": { "ru": "Тамагочи-парк петербургских трамваев. Вход через Telegram", "en": "A tamagotchi fleet of St Petersburg trams. Sign in with Telegram, in Russian" }, "url": "https://bucket.alexkharitonov.dev/bucket_game/" },
     { "id": "zelevar", "name": { "ru": "Зельевар онлайн", "en": "Potion Brewer online" }, "tagline": { "ru": "Та же головоломка прямо в браузере", "en": "The same puzzle right in the browser" }, "url": "https://qwertyqwertovich.github.io/zelevar/" },
     { "id": "electro", "name": { "ru": "Карта электротранспорта", "en": "Electric transport map" }, "tagline": { "ru": "Трамваи, троллейбусы и метро по городам мира", "en": "Trams, trolleybuses and metros of the world, in Russian" }, "url": "https://qwertyqwertovich.github.io/electro-map/" }
