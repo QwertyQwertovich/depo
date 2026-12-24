@@ -14,7 +14,7 @@ import android.content.Intent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Дважды в сутки проверяет релизы и сообщает о новых версиях. */
+/** Раз в три часа проверяет релизы и сообщает о новых версиях и новых приложениях. */
 class CheckJob : JobService() {
     private var job: Job? = null
 
@@ -24,6 +24,8 @@ class CheckJob : JobService() {
                 Store.refresh(true)
                 val fresh = Store.takeUnannounced()
                 if (fresh.isNotEmpty()) announce(this@CheckJob, fresh)
+                val new = Store.takeNewApps()
+                if (new.isNotEmpty()) announceNew(this@CheckJob, new)
             }
             jobFinished(params, false)
         }
@@ -34,15 +36,33 @@ class CheckJob : JobService() {
 
     companion object {
         private const val ID = 1
+        private const val PERIOD = 3 * 3600_000L
         const val OPEN_UPDATES = "updates"
+        const val OPEN_APP = "app"
 
         fun sync(ctx: Context) {
             val js = ctx.getSystemService(JobScheduler::class.java)
             if (!Store.notify) { js.cancel(ID); return }
-            if (js.getPendingJob(ID) != null) return
+            if (js.getPendingJob(ID)?.intervalMillis == PERIOD) return
             js.schedule(
                 JobInfo.Builder(ID, ComponentName(ctx, CheckJob::class.java))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(12 * 3600_000L).setPersisted(true).build()
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(PERIOD).setPersisted(true).build()
+            )
+        }
+
+        private fun announceNew(ctx: Context, apps: List<AppInfo>) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("new_apps", tr("Новые приложения", "New apps"), NotificationManager.IMPORTANCE_DEFAULT))
+            val one = apps.singleOrNull()
+            val open = PendingIntent.getActivity(
+                ctx, 1, Intent(ctx, MainActivity::class.java).putExtra(OPEN_APP, one?.id.orEmpty()),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            nm.notify(
+                2, Notification.Builder(ctx, "new_apps").setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle(if (one != null) tr("Новое приложение: ${one.name}", "New app: ${one.name}") else tr("Новые приложения: ${apps.size}", "New apps: ${apps.size}"))
+                    .setContentText(one?.tagline ?: apps.joinToString { it.name })
+                    .setContentIntent(open).setAutoCancel(true).build()
             )
         }
 

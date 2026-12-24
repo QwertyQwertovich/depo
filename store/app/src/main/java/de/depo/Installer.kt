@@ -21,8 +21,8 @@ object Installer {
     /** Чем кончилась сессия: null — установлено, иначе текст ошибки; пустая строка — отменил пользователь. */
     val results = ConcurrentHashMap<Int, CompletableDeferred<String?>>()
 
-    suspend fun install(a: AppInfo) {
-        val rel = Store.latest(a) ?: return
+    suspend fun install(a: AppInfo, version: Release? = null) {
+        val rel = version ?: Store.latest(a) ?: return
         if (Store.work.containsKey(a.id)) return
         Store.errors.remove(a.id)
         Store.work[a.id] = Work(tr("Скачивание", "Downloading"), 0f)

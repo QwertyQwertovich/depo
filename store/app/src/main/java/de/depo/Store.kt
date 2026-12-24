@@ -37,7 +37,7 @@ data class Work(val label: String, val progress: Float?)
 
 object Store {
     private const val CATALOG_URL = "https://raw.githubusercontent.com/QwertyQwertovich/depo/main/catalog.json"
-    private const val STALE_MS = 3600_000L
+    private const val STALE_MS = 2 * 60_000L // чтобы возвраты в «Депо» не тратили лимит GitHub
     lateinit var ctx: Context
         private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -62,6 +62,8 @@ object Store {
         catalog.apps.forEach { a ->
             runCatching { parseReleases(repoFile(a.repo).readText(), a) }.getOrNull()?.let { releases[a.id] = it }
         }
+        // о приложениях, которые уже были в каталоге, сообщать незачем
+        if (!prefs.contains("known")) prefs.edit().putStringSet("known", catalog.apps.map { it.id }.toSet()).apply()
         rescan()
     }
 
@@ -113,30 +115,35 @@ object Store {
 
     private suspend fun loadRepo(repo: String, apps: List<AppInfo>): Boolean {
         try {
-            val text = get("https://api.github.com/repos/$repo/releases?per_page=100") ?: "[]" // 404: репозитория ещё нет
+            val text = releasesJson(repo)
             val parsed = apps.associate { it.id to parseReleases(text, it) }
-            repoFile(repo).writeText(text)
             withContext(Dispatchers.Main) { releases.putAll(parsed) }
             return true
         } catch (_: Exception) { }
-        // Лимит API (60 запросов в час на адрес) исчерпан: номер последней версии виден и по обычной ссылке
-        val single = apps.singleOrNull()?.takeIf { it.tagPrefix.isEmpty() } ?: return false
+        // Лимит API (60 запросов в час на адрес) исчерпан: номера версий видны и в ленте релизов, у неё лимита нет
         return try {
-            val tag = latestTag(repo) ?: return false
-            val v = versionOf(tag, "")
-            withContext(Dispatchers.Main) {
-                val old = releases[single.id].orEmpty()
-                if (old.none { it.version == v })
-                    releases[single.id] = listOf(Release(v, "", "", "https://github.com/$repo/releases/download/$tag/${single.asset}", 0, "")) + old
-            }
+            val feed = parseFeed(get("https://github.com/$repo/releases.atom") ?: return false)
+            withContext(Dispatchers.Main) { for (a in apps) releases[a.id] = mergeFeed(releases[a.id].orEmpty(), feed, a) }
             true
         } catch (_: Exception) { false }
     }
 
-    private fun latestTag(repo: String): String? {
-        val c = open("https://github.com/$repo/releases/latest")
-        c.instanceFollowRedirects = false
-        try { return c.getHeaderField("Location")?.substringAfterLast("/tag/", "")?.ifEmpty { null } } finally { c.disconnect() }
+    /** Ответ GitHub API; если с прошлого раза ничего не менялось, берётся сохранённый. */
+    private fun releasesJson(repo: String): String {
+        val file = repoFile(repo); val key = "etag_$repo"
+        val c = open("https://api.github.com/repos/$repo/releases?per_page=100")
+        try {
+            c.useCaches = false
+            prefs.getString(key, null)?.let { if (file.exists()) c.setRequestProperty("If-None-Match", it) }
+            return when (val code = c.responseCode) {
+                200 -> c.inputStream.bufferedReader().use { it.readText() }.also { text ->
+                    file.writeText(text); prefs.edit().putString(key, c.getHeaderField("ETag")).apply()
+                }
+                304 -> file.readText()
+                404 -> "[]" // репозитория ещё нет
+                else -> throw IOException("HTTP $code")
+            }
+        } finally { c.disconnect() }
     }
 
     fun open(url: String): HttpURLConnection {
@@ -162,6 +169,14 @@ object Store {
     var notify: Boolean
         get() = prefs.getBoolean("notify", false)
         set(v) { prefs.edit().putBoolean("notify", v).apply() }
+
+    /** Приложения, которые появились в каталоге и о которых ещё не сообщали. Без релиза приложение ждёт следующей проверки. */
+    fun takeNewApps(): List<AppInfo> {
+        val known = prefs.getStringSet("known", emptySet()).orEmpty()
+        val fresh = catalog.apps.filter { it.id !in known && latest(it) != null }
+        if (fresh.isNotEmpty()) prefs.edit().putStringSet("known", known + fresh.map { it.id }).apply()
+        return fresh.filter { it.pkg !in installed && Build.VERSION.SDK_INT >= it.minSdk }
+    }
 
     /** Обновления, о которых ещё не сообщали. */
     fun takeUnannounced(): List<AppInfo> {

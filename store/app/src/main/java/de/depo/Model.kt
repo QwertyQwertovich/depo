@@ -52,6 +52,19 @@ fun parseReleases(json: String, app: AppInfo): List<Release> = JSONArray(json).o
     }
     .sortedWith { x, y -> compareVersions(y.version, x.version) }
 
+/** Тег и дата каждого релиза из ленты GitHub (releases.atom). */
+fun parseFeed(atom: String): List<Pair<String, String>> = atom.split("<entry>").drop(1).mapNotNull { e ->
+    val tag = Regex("/releases/tag/([^\"<]+)\"").find(e)?.groupValues?.get(1) ?: return@mapNotNull null
+    java.net.URLDecoder.decode(tag.replace("+", "%2B"), "UTF-8") to (Regex("<updated>(\\d{4}-\\d\\d-\\d\\d)").find(e)?.groupValues?.get(1) ?: "")
+}
+
+/** Добавляет версии, которых ещё нет в списке. Заметок, размера и контрольной суммы в ленте нет, подпись файла проверяется всегда. */
+fun mergeFeed(old: List<Release>, feed: List<Pair<String, String>>, a: AppInfo): List<Release> {
+    val new = feed.filter { (tag, _) -> tag.startsWith(a.tagPrefix) && old.none { compareVersions(it.version, versionOf(tag, a.tagPrefix)) == 0 } }
+        .map { (tag, date) -> Release(versionOf(tag, a.tagPrefix), "", date, "https://github.com/${a.repo}/releases/download/$tag/${a.asset}", 0, "") }
+    return (old + new).sortedWith { x, y -> compareVersions(y.version, x.version) }
+}
+
 fun versionOf(tag: String, prefix: String) = tag.removePrefix(prefix).removePrefix("v")
 
 fun compareVersions(a: String, b: String): Int {

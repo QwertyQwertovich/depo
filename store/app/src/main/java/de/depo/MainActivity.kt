@@ -1,11 +1,13 @@
 package de.depo
 
 import android.Manifest
+import android.app.DownloadManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -47,15 +49,15 @@ class MainActivity : ComponentActivity() {
     private var tab by mutableStateOf(0)
     private var detail by mutableStateOf<String?>(null)
     private var askSource by mutableStateOf(false)
-    private var pending: List<AppInfo> = emptyList()
+    private var pending: () -> Unit = {}
     private var notifyOn by mutableStateOf(false)
 
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) switchNotify(true) else toast(tr("Уведомления запрещены в настройках телефона", "Notifications are blocked in the phone settings"))
     }
     private val sourceSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val todo = pending; pending = emptyList()
-        if (packageManager.canRequestPackageInstalls()) run(todo)
+        val todo = pending; pending = {}
+        if (packageManager.canRequestPackageInstalls()) todo()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(if (isSystemInDarkTheme()) Dark else Light) {
                 val app = Store.catalog.apps.firstOrNull { it.id == detail }
                 BackHandler(app != null || tab != 0) { if (app != null) detail = null else tab = 0 }
-                val act = Actions(::install, ::launchApp, ::remove, ::openUrl, ::share, { detail = it.id })
+                val act = Actions(::install, ::launchApp, ::remove, ::openUrl, ::share, { detail = it.id }, ::installVersion, ::saveFile)
                 if (app != null) DetailScreen(app, act) { detail = null }
                 else MainScreen(tab, { tab = it }, act, notifyOn, ::toggleNotify) { refresh(true) }
                 if (askSource) AlertDialog(
@@ -99,14 +101,31 @@ class MainActivity : ComponentActivity() {
 
     private fun openFrom(i: Intent) {
         if (i.getBooleanExtra(CheckJob.OPEN_UPDATES, false)) { detail = null; tab = 2 }
+        i.getStringExtra(CheckJob.OPEN_APP)?.let { id -> tab = 0; detail = id.ifEmpty { null } }
         // Ссылка вида …/depo/telemetry/ открывает страницу приложения
         i.data?.pathSegments?.getOrNull(1)?.let { id -> if (Store.catalog.apps.any { it.id == id }) detail = id }
     }
 
     private fun refresh(force: Boolean) { Store.scope.launch { Store.refresh(force) } }
 
-    private fun install(apps: List<AppInfo>) {
-        if (packageManager.canRequestPackageInstalls()) run(apps) else { pending = apps; askSource = true }
+    private fun install(apps: List<AppInfo>) = whenAllowed { run(apps) }
+
+    private fun installVersion(a: AppInfo, r: Release) = whenAllowed { Store.scope.launch { Installer.install(a, r) } }
+
+    private fun whenAllowed(f: () -> Unit) { if (packageManager.canRequestPackageInstalls()) f() else { pending = f; askSource = true } }
+
+    /** APK в папку «Загрузки»; о готовности скажет уведомление системы. */
+    private fun saveFile(a: AppInfo, r: Release) {
+        if (Build.VERSION.SDK_INT < 29) return openUrl(r.url) // там для этой папки нужно отдельное разрешение
+        val name = a.asset.removeSuffix(".apk") + "-" + r.version + ".apk"
+        runCatching {
+            getSystemService(DownloadManager::class.java).enqueue(
+                DownloadManager.Request(Uri.parse(r.url)).setTitle("${a.name} ${r.version}").setMimeType("application/vnd.android.package-archive")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            )
+            toast(tr("Скачивается в «Загрузки»: $name", "Downloading to Downloads: $name"))
+        }.onFailure { openUrl(r.url) }
     }
 
     // Себя обновляем последним: система при этом закрывает «Депо»

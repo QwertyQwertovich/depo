@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.sp
 class Actions(
     val install: (List<AppInfo>) -> Unit, val launch: (AppInfo) -> Unit, val remove: (AppInfo) -> Unit,
     val url: (String) -> Unit, val share: (String) -> Unit, val detail: (AppInfo) -> Unit,
+    val installVersion: (AppInfo, Release) -> Unit, val saveFile: (AppInfo, Release) -> Unit,
 )
 
 private val Card = RoundedCornerShape(20.dp)
@@ -296,7 +298,7 @@ private fun UpdatesTab(updates: List<AppInfo>, act: Actions, notify: Boolean, on
                 Modifier.fillMaxWidth().clip(Card).clickable { onNotify(!notify) }.background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp, 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tr("Сообщать о новых версиях", "Notify me about new versions"), Modifier.weight(1f)); Switch(notify, onNotify)
+                Text(tr("Сообщать о новых версиях и приложениях", "Notify me about new versions and apps"), Modifier.weight(1f)); Switch(notify, onNotify)
             }
         }
         if (updates.isEmpty()) item { Note(tr("Новых версий нет", "No new versions")) }
@@ -367,14 +369,7 @@ fun DetailScreen(a: AppInfo, act: Actions, back: () -> Unit) {
                     if (rel.date.isNotEmpty()) Muted(tr("Версия ${rel.version} от ${dateText(rel.date)}", "Version ${rel.version}, ${dateText(rel.date)}"))
                     Expandable(remember(rel.notes) { plainNotes(rel.notes) })
                 }
-                if (rels.size > 1) Column {
-                    Text(tr("Прошлые версии", "Earlier versions"), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                    rels.drop(1).take(5).forEach { r ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { act.url(releasePage(a, r)) }.padding(vertical = 10.dp)) {
-                            Text(r.version, Modifier.weight(1f)); Muted(if (r.date.isEmpty()) "" else dateText(r.date))
-                        }
-                    }
-                }
+                if (rels.size > 1) Versions(a, rels.drop(1), have, act)
                 TextButton({ act.url(a.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
                     Text(tr("Страница на GitHub", "Source on GitHub")); Spacer(Modifier.width(6.dp)); Icon(painterResource(R.drawable.ic_out), null, Modifier.size(16.dp))
                 }
@@ -382,6 +377,42 @@ fun DetailScreen(a: AppInfo, act: Actions, back: () -> Unit) {
             }
             }
         }
+    }
+}
+
+/** Прошлые версии: каждую можно поставить или сохранить файлом. */
+@Composable
+private fun Versions(a: AppInfo, old: List<Release>, have: String?, act: Actions) {
+    var all by rememberSaveable(a.id) { mutableStateOf(false) }
+    var ask by remember { mutableStateOf<Release?>(null) }
+    Column {
+        Text(tr("Прошлые версии", "Earlier versions"), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        (if (all) old else old.take(5)).forEach { r ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { act.url(releasePage(a, r)) }.padding(vertical = 8.dp)) {
+                    Text(r.version)
+                    Muted(listOf(if (r.date.isEmpty()) "" else dateText(r.date), if (r.size > 0) sizeText(r.size) else "").filter { it.isNotEmpty() }.joinToString(" · "))
+                }
+                TextButton({ act.saveFile(a, r) }) { Text(tr("Скачать", "Download")) }
+                if (have != null && compareVersions(have, r.version) == 0) Muted(tr("Стоит", "Installed"))
+                else TextButton({ if (have != null && compareVersions(have, r.version) > 0) ask = r else act.installVersion(a, r) }, enabled = !Store.work.containsKey(a.id)) { Text(tr("Установить", "Install")) }
+            }
+        }
+        if (old.size > 5 && !all) TextButton({ all = true }, contentPadding = PaddingValues(0.dp)) { Text(tr("Показать все: ${old.size}", "Show all: ${old.size}")) }
+    }
+    ask?.let { r ->
+        val self = a.pkg == Store.ctx.packageName
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text("${a.name} ${r.version}") },
+            text = {
+                Text(tr("На телефоне стоит версия $have. Android не ставит старую версию поверх новой: сначала нужно удалить приложение, и его данные сотрутся.",
+                    "Version $have is installed. Android does not install an older version over a newer one: the app has to be uninstalled first, and its data will be erased.") +
+                    if (self) tr(" Сохраните файл заранее.", " Save the file first.") else tr(" После удаления нажмите «Установить» ещё раз.", " After that, tap Install again."))
+            },
+            confirmButton = { TextButton({ ask = null; act.saveFile(a, r) }) { Text(tr("Только скачать", "Just download")) } },
+            dismissButton = { if (!self) TextButton({ ask = null; act.remove(a) }) { Text(tr("Удалить $have", "Uninstall $have"), color = MaterialTheme.colorScheme.error) } },
+        )
     }
 }
 
