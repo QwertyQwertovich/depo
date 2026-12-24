@@ -26,18 +26,25 @@ class HomeActivity : Activity() {
     private lateinit var root: Root
     private lateinit var grid: HomeGrid
     private lateinit var drawer: AppsPanel   // swipe up: alphabet
+    private lateinit var board: Board         // swipe right: speed, weather, departures
     private lateinit var often: AppsPanel    // swipe left: by launch count
     private lateinit var awm: AppWidgetManager
     private lateinit var host: AppWidgetHost
     private var pendingWidget = -1
     private var resizeBar: View? = null
     private var shownConfig = ""
+    private var shownLook = ""
     private val io = Executors.newSingleThreadExecutor()
+    private val ticker = Ticker { grid.shimmer(); drawer.shimmer(); board.shimmer(); often.shimmer() }
+    private var shownMotion = false
     private val onApps: () -> Unit = { appsChanged() }
 
     // ------------------------------------------------------------------ lifecycle
 
     override fun onCreate(b: Bundle?) {
+        Look.apply(this, R.style.WallpaperThemeLight)
+        shownLook = Look.now.id; shownMotion = Prefs(this).motion
+        Apps.restyle()
         super.onCreate(b)
         prefs = Prefs(this)
         awm = AppWidgetManager.getInstance(this)
@@ -48,10 +55,15 @@ class HomeActivity : Activity() {
         grid.items = HomeItem.load(prefs.layout)
         drawer = AppsPanel(this, true, ::openFromPanel, ::panelHold)
         often = AppsPanel(this, false, ::openFromPanel, ::panelHold)
+        board = Board(this) { // power saving switched: stop or start everything that moves, then draw once more
+            Flow.load(this); ticker.stop(); ticker.start()
+            grid.shimmer(); board.shimmer()
+        }
         root = Root(this)
         root.isFocusableInTouchMode = true // so that the search field does not take the focus by itself
         root.addView(grid, FrameLayout.LayoutParams(-1, -1))
         root.addView(drawer, FrameLayout.LayoutParams(-1, -1))
+        root.addView(board, FrameLayout.LayoutParams(-1, -1))
         root.addView(often, FrameLayout.LayoutParams(-1, -1))
         @Suppress("DEPRECATION")
         root.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -61,7 +73,7 @@ class HomeActivity : Activity() {
             root.insetTop(t)
             drawer.setEdge(dp(3)) // the system gives the edge back: see systemGestureExclusionRects in LetterIndex
             grid.setPadding(dp(8), t + dp(8), dp(8), i.stableInsetBottom + dp(8))
-            drawer.setPadding(0, t, 0, bt); often.setPadding(0, t, 0, bt)
+            drawer.setPadding(0, t, 0, bt); often.setPadding(0, t, 0, bt); board.setPadding(0, t, 0, bt)
             i
         }
         setContentView(root)
@@ -82,8 +94,20 @@ class HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         LockService.sync(this)
+        if (shownLook != prefs.theme || shownMotion != prefs.motion) return recreate()
+        ticker.start()
         if (shownConfig != configKey()) rebuild()
         often.refresh()
+        root.wakeBoard()
+    }
+
+    override fun onPause() { super.onPause(); ticker.stop(); board.leave() }
+
+    override fun onRequestPermissionsResult(rc: Int, names: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(rc, names, res)
+        // refused for good: the system does not ask any more, only its settings help
+        if (rc == Board.REQ_PLACE && res.isNotEmpty() && res.none { it == 0 } && !shouldShowRequestPermissionRationale(names[0]))
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
     }
 
     /** Home pressed while already here. */
@@ -92,7 +116,7 @@ class HomeActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (resizeBar != null) endResize() else if (!root.searchBack()) root.closeTop() }
 
-    private fun configKey() = "${prefs.cols}x${prefs.rows}/${prefs.labels}"
+    private fun configKey() = "${prefs.cols}x${prefs.rows}/${prefs.labels}/${prefs.neonIcons}"
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     // ------------------------------------------------------------------ home screen
@@ -125,7 +149,7 @@ class HomeActivity : Activity() {
         grid.removeAllViews()
         for (i in grid.items) {
             if (i.x < 0) continue
-            val v = if (i.isWidget) widgetView(i) else Apps.find(i.key!!)?.let { e -> appView(e) }
+            val v = if (i.isWidget) widgetView(i) else Apps.find(i.key!!)?.let { e -> appView(e, i.x) }
             // a temporarily unavailable app keeps its place in the saved layout but is not drawn
             v?.let { it.tag = i; grid.addView(it) }
         }
@@ -135,7 +159,7 @@ class HomeActivity : Activity() {
     /** True when the app is really uninstalled, not just disabled or on hold. */
     private fun gone(key: String) = runCatching { packageManager.getApplicationInfo(key.substringBefore('/'), 0) }.isFailure
 
-    private fun appView(e: AppEntry): View = AppCell(this, e, prefs.labels, grid.cellW, grid.cellH).apply { setOnClickListener { Apps.launch(context, e, it) } }
+    private fun appView(e: AppEntry, x: Int): View = AppCell(this, e, prefs.labels, grid.cellW, grid.cellH, if (Look.now.neon) Look.now.mix(x / (grid.cols - 1f)) else 0).apply { setOnClickListener { Apps.launch(context, e, it) } }
 
     private fun widgetView(i: HomeItem): View {
         val info = awm.getAppWidgetInfo(i.widgetId)
@@ -293,7 +317,7 @@ class HomeActivity : Activity() {
     /** Bar with − and + for width and height; the widget changes at once. */
     private fun startResize(i: HomeItem) {
         endResize()
-        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER; background = round(0xF0202830.toInt(), 20f); setPadding(dp(8), dp(6), dp(8), dp(6)); isClickable = true }
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER; background = round(Look.now.surface, 20f); setPadding(dp(8), dp(6), dp(8), dp(6)); isClickable = true }
         fun btn(s: String, f: () -> Unit) = bar.addView(TextView(this).apply {
             text = s; textSize = 20f; setTextColor(ACCENT); gravity = Gravity.CENTER; minWidth = dp(44); minHeight = dp(48); setOnClickListener { f() }
         })
@@ -312,7 +336,7 @@ class HomeActivity : Activity() {
             (grid.viewOf(i) as? android.appwidget.AppWidgetHostView)?.let { sendSize(it, i) }
             grid.requestLayout(); save(); upd()
         }
-        fun label() = TextView(this).apply { setTextColor(-1); textSize = 14f; gravity = Gravity.CENTER }.also { texts += it; bar.addView(it) }
+        fun label() = TextView(this).apply { setTextColor(Look.now.text); textSize = 14f; gravity = Gravity.CENTER }.also { texts += it; bar.addView(it) }
         btn("−") { by(-1, 0) }; label(); btn("+") { by(1, 0) }
         btn("−") { by(0, -1) }; label(); btn("+") { by(0, 1) }
         btn("✓") { endResize() }
@@ -332,12 +356,13 @@ class HomeActivity : Activity() {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         private var vt: VelocityTracker? = null
         private var sx = 0f; private var sy = 0f
-        private var panel: AppsPanel? = null  // being moved by the finger
+        private var panel: View? = null       // being moved by the finger
         private var from = 0f                 // openness of the panel when the finger took it
         private var drag: HomeItem? = null
         private var dragView: View? = null
         private var moved = false
         private var ignore = false            // this gesture belongs to a child
+        private var eaten = false             // a swipe that leads nowhere: must not end as a tap on what lies under it
         private var carry: AppEntry? = null   // app being dragged out of a list
         private var carryRow: View? = null
         private var ghost: ImageView? = null
@@ -348,20 +373,24 @@ class HomeActivity : Activity() {
         private var anim: ValueAnimator? = null
         private val hold = Runnable { onHold() }
 
-        private fun size(p: AppsPanel) = (if (p === drawer) height else width).coerceAtLeast(1).toFloat()
-        private fun openness(p: AppsPanel) = if (p.visibility != VISIBLE) 0f else 1 - (if (p === drawer) p.translationY else p.translationX) / size(p)
-        private fun setOpen(p: AppsPanel, f: Float) {
+        private fun size(p: View) = (if (p === drawer) height else width).coerceAtLeast(1).toFloat()
+        /** The board comes from the left, the launch counts from the right. */
+        private fun side(p: View) = if (p === board) -1 else 1
+        private fun openness(p: View) = if (p.visibility != VISIBLE) 0f else 1 - (if (p === drawer) p.translationY else p.translationX * side(p)) / size(p)
+        private fun setOpen(p: View, f: Float) {
             val s = (1 - f.coerceIn(0f, 1f)) * size(p)
-            if (p === drawer) p.translationY = s else p.translationX = s
+            if (p === drawer) p.translationY = s else p.translationX = s * side(p)
             p.visibility = if (f <= 0f) INVISIBLE else VISIBLE
-            if (f <= 0f) p.leave()
+            if (p is AppsPanel) { if (f <= 0f) p.leave() } else if (f <= 0f) board.leave() else board.enter()
             // the launch-count list may lie over the alphabet: the lower layers fade out below it
             drawer.alpha = 1 - openness(often)
-            grid.alpha = 1 - maxOf(openness(drawer), openness(often))
+            val most = maxOf(openness(drawer), openness(board), openness(often))
+            grid.alpha = 1 - most
+            if (Look.now.light) Look.darkIcons(this, most > 0.9f)
         }
-        private fun settle(p: AppsPanel, open: Boolean) {
+        private fun settle(p: View, open: Boolean) {
             anim?.cancel()
-            if (!open || p === often) drawer.leave()
+            if (!open || p !== drawer) drawer.leave()
             val a = openness(p); val b = if (open) 1f else 0f
             anim = ValueAnimator.ofFloat(a, b).apply {
                 duration = (120 + 160 * abs(b - a)).toLong(); interpolator = DecelerateInterpolator()
@@ -369,14 +398,17 @@ class HomeActivity : Activity() {
                 start()
             }
         }
-        private fun opened() = listOf(often, drawer).firstOrNull { it.visibility == VISIBLE }
+        private fun opened() = listOf(often, board, drawer).firstOrNull { it.visibility == VISIBLE }
 
         fun closePanels(animate: Boolean = true) {
             anim?.cancel()
-            if (drawer.visibility == VISIBLE && often.visibility == VISIBLE) setOpen(drawer, 0f)
             val p = opened() ?: return
+            for (o in listOf(drawer, board)) if (o !== p && o.visibility == VISIBLE) setOpen(o, 0f)
             if (animate) settle(p, false) else setOpen(p, 0f)
         }
+
+        /** The board sleeps while something covers the launcher. */
+        fun wakeBoard() { if (board.visibility == VISIBLE) board.enter() }
 
         /** Back while searching only ends the search. */
         fun searchBack() = opened() === drawer && drawer.back()
@@ -420,7 +452,7 @@ class HomeActivity : Activity() {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.takeIf { it.isRunning }?.end()
                     vt?.recycle(); vt = VelocityTracker.obtain()
-                    sx = e.x; sy = e.y; panel = null; drag = null; ignore = false
+                    sx = e.x; sy = e.y; panel = null; drag = null; ignore = false; eaten = false
                     if (opened() == null && resizeBar == null) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -430,22 +462,22 @@ class HomeActivity : Activity() {
                     else if (panel == null && !ignore && (abs(dx) > slop || abs(dy) > slop)) {
                         removeCallbacks(hold)
                         if (resizeBar == null) pick(dx, dy)
-                        if (panel == null) ignore = true
+                        if (panel == null) { ignore = true; eaten = resizeBar == null && nowhere(dx, dy) }
                         else {
                             from = openness(panel!!)
                             // count from where the slop ended, not from here: after a slow frame one event may carry the whole swipe
                             if (panel === drawer) sy += if (dy > 0) slop else -slop else sx += if (dx > 0) slop else -slop
                         }
                     }
-                    panel?.let { p -> setOpen(p, from - (if (p === drawer) e.y - sy else e.x - sx) / size(p)) }
+                    panel?.let { p -> setOpen(p, from - (if (p === drawer) e.y - sy else (e.x - sx) * side(p)) / size(p)) }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     removeCallbacks(hold)
                     vt?.addMovement(e)
-                    val ours = panel != null || drag != null || carry != null
+                    val ours = panel != null || drag != null || carry != null || eaten
                     panel?.let { p ->
                         vt?.computeCurrentVelocity(1000)
-                        val v = -((if (p === drawer) vt?.yVelocity else vt?.xVelocity) ?: 0f)
+                        val v = -((if (p === drawer) vt?.yVelocity else vt?.xVelocity) ?: 0f) * side(p)
                         settle(p, if (abs(v) > dp(300)) v > 0 else openness(p) > 0.5f)
                     }
                     if (drag != null) drop(e.actionMasked == MotionEvent.ACTION_CANCEL)
@@ -456,7 +488,7 @@ class HomeActivity : Activity() {
                 }
             }
             vt?.addMovement(e)
-            return panel != null || drag != null || carry != null
+            return panel != null || drag != null || carry != null || eaten
         }
 
         /** Which panel, if any, this swipe moves. */
@@ -464,10 +496,22 @@ class HomeActivity : Activity() {
             val vertical = abs(dy) > abs(dx)
             when (opened()) {
                 null -> if (vertical && dy < 0 && !scrollsUnder(grid, sx, sy)) panel = drawer.also { it.list.setSelection(0) } // kept up to date by appsChanged
-                    else if (!vertical && dx < 0) panel = often.also { it.refresh(); it.list.setSelection(0) }
+                    else if (!vertical) panel = if (dx > 0) board.also { it.top() } else often.also { it.refresh(); it.list.setSelection(0) }
                 drawer -> if (!vertical && dx < 0) panel = often.also { it.refresh(); it.list.setSelection(0) }
                     else if (vertical && dy > 0 && !drawer.list.canScrollList(-1) && sx < width - drawer.index.strip) panel = drawer
+                board -> if (!vertical && dx < 0 && !board.ownSwipe(sx, sy, dx)) panel = board
                 often -> if (!vertical && dx > 0) panel = often
+            }
+        }
+
+        /** No panel took this swipe and nothing under the finger scrolls that way. */
+        private fun nowhere(dx: Float, dy: Float): Boolean {
+            val vertical = abs(dy) > abs(dx)
+            return when (opened()) {
+                null -> vertical && !scrollsUnder(grid, sx, sy)
+                drawer -> !vertical && sx < width - drawer.index.strip
+                board -> !vertical && !board.ownSwipe(sx, sy, dx)
+                else -> !vertical
             }
         }
 
@@ -561,7 +605,7 @@ class HomeActivity : Activity() {
         private fun showZones(first: String, uninstall: Boolean) {
             val bar = LinearLayout(context).apply { setPadding(dp(10), topInset + dp(4), dp(10), 0) }
             fun field(s: String) = bar.addView(TextView(context).apply {
-                text = s; textSize = 15f; setTextColor(-1); gravity = Gravity.CENTER; background = round(0xE6303A44.toInt(), 18f)
+                text = s; textSize = 15f; setTextColor(Look.now.text); gravity = Gravity.CENTER; background = round(Look.now.surface, 18f)
             }, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
             field(first); if (uninstall) field(tr("Удалить приложение", "Uninstall app"))
             addView(bar, LayoutParams(-1, -2, Gravity.TOP))
@@ -575,7 +619,7 @@ class HomeActivity : Activity() {
             if (now == zone) return
             zone = now
             if (now >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            for (n in 0 until bar.childCount) (bar.getChildAt(n) as TextView).background = round(if (n != now) 0xE6303A44.toInt() else if (n == 1) 0xFFC62828.toInt() else 0xFF5C6B7A.toInt(), 18f)
+            for (n in 0 until bar.childCount) (bar.getChildAt(n) as TextView).background = round(if (n != now) Look.now.surface else if (n == 1) 0xFFE04848.toInt() else Look.blend(Look.alpha(Look.now.surface, 0xFF), ACCENT, 0.35f), 18f)
         }
 
         /** Removes the fields and tells which one the finger was on (-1 = none). */

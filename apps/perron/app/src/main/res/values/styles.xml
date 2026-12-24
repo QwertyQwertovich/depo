@@ -23,6 +23,22 @@
         <item name="android:alertDialogTheme">@style/Dialog</item>
         <item name="android:popupMenuStyle">@style/Popup</item>
     </style>
+    <!-- the same two for the light look: menus and dialogs need dark text -->
+    <style name="WallpaperThemeLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">#FFC94A</item>
+        <item name="android:colorBackgroundFloating">#222C36</item>
+        <item name="android:dialogCornerRadius">24dp</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="AppThemeLight" parent="android:Theme.Material.Light.NoActionBar" />
     <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FFC94A</item>
         <item name="android:colorBackgroundFloating">#222C36</item>
@@ -30,5 +46,74 @@
     </style>
     <style name="Popup" parent="android:Widget.Material.PopupMenu">
         <item name="android:popupBackground">@drawable/popup_bg</item>
+    </style>
+
+
+    <!-- laid over the activity theme, see Look.kt -->
+    <style name="Look" />
+    <style name="Look.Evening">
+        <item name="android:colorAccent">#FFC94A</item>
+        <item name="android:colorBackgroundFloating">#222C36</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Evening</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="Dialog.Evening" parent="Dialog">
+        <item name="android:colorAccent">#FFC94A</item>
+        <item name="android:colorBackgroundFloating">#222C36</item>
+    </style>
+    <style name="Look.Neon">
+        <item name="android:colorAccent">#22F0FF</item>
+        <item name="android:colorBackgroundFloating">#08040F</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Neon</item>
+        <item name="android:popupMenuStyle">@style/Popup.Neon</item>
+    </style>
+    <style name="Dialog.Neon" parent="Dialog">
+        <item name="android:colorAccent">#22F0FF</item>
+        <item name="android:colorBackgroundFloating">#08040F</item>
+        <item name="android:windowBackground">@drawable/dialog_neon</item>
+    </style>
+    <style name="Look.Black">
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorBackgroundFloating">#1C1C1C</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Black</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="Dialog.Black" parent="Dialog">
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorBackgroundFloating">#1C1C1C</item>
+    </style>
+    <style name="Look.Forest">
+        <item name="android:colorAccent">#7BE0A4</item>
+        <item name="android:colorBackgroundFloating">#1C3228</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Forest</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="Dialog.Forest" parent="Dialog">
+        <item name="android:colorAccent">#7BE0A4</item>
+        <item name="android:colorBackgroundFloating">#1C3228</item>
+    </style>
+    <style name="Look.Sunset">
+        <item name="android:colorAccent">#FF9466</item>
+        <item name="android:colorBackgroundFloating">#40203A</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Sunset</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="Dialog.Sunset" parent="Dialog">
+        <item name="android:colorAccent">#FF9466</item>
+        <item name="android:colorBackgroundFloating">#40203A</item>
+    </style>
+    <style name="Look.Light">
+        <item name="android:colorAccent">#2F62C9</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+        <item name="android:alertDialogTheme">@style/Dialog.Light</item>
+        <item name="android:popupMenuStyle">@style/Popup</item>
+    </style>
+    <style name="Dialog.Light" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#2F62C9</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+        <item name="android:dialogCornerRadius">24dp</item>
+    </style>
+    <style name="Popup.Neon">
+        <item name="android:popupBackground">@drawable/popup_neon</item>
     </style>
 </resources>

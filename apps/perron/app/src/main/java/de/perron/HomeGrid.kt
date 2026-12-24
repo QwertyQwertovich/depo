@@ -2,6 +2,8 @@ package de.perron
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -42,8 +44,11 @@ class HomeGrid(ctx: Context) : ViewGroup(ctx) {
     var cols = 4
     var rows = 6
     var items: MutableList<HomeItem> = ArrayList()
-    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FFFFFF }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.alpha(if (Look.now.neon) ACCENT else -1, 0x55) }
     private var target: IntArray? = null
+
+    /** Next frame of the moving light. */
+    fun shimmer() { if (alpha > 0) for (n in 0 until childCount) (getChildAt(n) as? AppCell)?.invalidate() }
 
     init { setWillNotDraw(false); clipChildren = false; clipToPadding = false }
 
@@ -121,16 +126,47 @@ class HomeGrid(ctx: Context) : ViewGroup(ctx) {
 
 /** App icon with an optional caption, centred in its cell. */
 @SuppressLint("ViewConstructor", "AppCompatCustomView")
-class AppCell(ctx: Context, e: AppEntry, label: Boolean, cellW: Float, cellH: Float) : TextView(ctx) {
+class AppCell(ctx: Context, e: AppEntry, label: Boolean, cellW: Float, cellH: Float, private val glow: Int = 0) : TextView(ctx) {
+    private var halo: Bitmap? = null
+    private var shine: Shine? = null
+    private var iconSize = 0
+    private val haloPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = glow }
+
+    /** Neon light around the icon's own outline. */
+    override fun onDraw(c: Canvas) {
+        if (shine != null) {
+            val f = (left + top) / resources.displayMetrics.heightPixels.toFloat()
+            shine!!.phase = f
+            if (Flow.on) { haloPaint.color = Flow.color(Flow.t / 8 - f); haloPaint.alpha = (205 + 50 * Flow.sin1(Flow.t / 3 - f * 2)).toInt() }
+        }
+        halo?.let { h ->
+            val k = iconSize / (h.width - 2f * HALO); val m = HALO * k
+            val x = (width - iconSize) / 2f; val y = paddingTop.toFloat()
+            val r = RectF(x - m, y - m, x + iconSize + m, y + iconSize + m)
+            c.drawBitmap(h, null, r, haloPaint); c.drawBitmap(h, null, r, haloPaint)
+        }
+        super.onDraw(c)
+    }
+
+    private fun haloOf(b: Bitmap): Bitmap = Bitmap.createBitmap(b.width + 2 * HALO, b.height + 2 * HALO, Bitmap.Config.ALPHA_8).also {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(HALO * 0.5f, BlurMaskFilter.Blur.NORMAL) }
+        Canvas(it).drawBitmap(b.extractAlpha(), HALO.toFloat(), HALO.toFloat(), p)
+    }
+
+    private companion object { val HALO = dp(12) }
+
     init {
         gravity = Gravity.CENTER_HORIZONTAL
         textSize = 12f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         setTextColor(-1); setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0xCC000000.toInt())
         compoundDrawablePadding = dp(4)
         val icon = minOf(cellW - dp(8), cellH - dp(if (label) 28 else 8)).toInt().coerceIn(dp(24), dp(56))
+        iconSize = icon
+        if (glow != 0) halo = haloOf(e.icon)
         text = if (label) e.label else ""
         contentDescription = e.label
-        setCompoundDrawables(null, BitmapDrawable(resources, e.icon).apply { setBounds(0, 0, icon, icon) }, null, null)
+        if (glow != 0 && Prefs(ctx).neonIcons) shine = Shine(e.icon)
+        setCompoundDrawables(null, (shine ?: BitmapDrawable(resources, e.icon)).apply { setBounds(0, 0, icon, icon) }, null, null)
         val content = icon + if (label) dp(22) else 0
         setPadding(dp(2), ((cellH - content) / 2).toInt().coerceAtLeast(0), dp(2), 0)
     }

@@ -54,6 +54,8 @@ object Apps {
     private val counts by lazy { app.getSharedPreferences("launches", Context.MODE_PRIVATE) }
 
     var loaded = false; private set
+    private var style = false // as last asked for; [neon] is the same for the io thread
+    @Volatile private var neon = false
     /** Alphabetical, grouped by letter. */
     var list: List<AppEntry> = emptyList(); private set
     @Volatile private var byKey: Map<String, AppEntry> = emptyMap()
@@ -68,6 +70,17 @@ object Apps {
             override fun onPackagesAvailable(p: Array<out String>, u: UserHandle, r: Boolean) = reload(null)
             override fun onPackagesUnavailable(p: Array<out String>, u: UserHandle, r: Boolean) = reload(null)
         }, ui)
+        style = Look.now.neon && Prefs(app).neonIcons; neon = style
+        File(app.noBackupFilesDir, "apps-neon1.bin").delete() // from an earlier build
+        reload(null)
+    }
+
+    /** Usual or neon icons, as the settings say; each kind has its own file. */
+    fun restyle() {
+        val want = Look.now.neon && Prefs(app).neonIcons
+        if (want == style) return
+        style = want
+        io.execute { neon = want; cacheTried = false; known = emptyMap() }
         reload(null)
     }
 
@@ -82,7 +95,17 @@ object Apps {
      */
     private fun reload(changed: String?) {
         io.execute {
-            if (!cacheTried) { cacheTried = true; val c = runCatching { readCache() }.getOrNull(); if (!c.isNullOrEmpty()) show(c) }
+            if (!cacheTried) {
+                cacheTried = true
+                val c = runCatching { readCache(neon) }.getOrNull()
+                if (!c.isNullOrEmpty()) show(c)
+                else if (neon) runCatching { readCache(false) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { plain ->
+                    // first time in neon: the usual icons at once, the redrawn ones a moment later
+                    show(plain)
+                    val lit = plain.map { AppEntry(it.cn, it.user, it.key, it.label, it.stamp, Neon.icon(it.icon)) }
+                    show(lit); runCatching { writeCache(lit) }
+                }
+            }
             val old = known
             val um = app.getSystemService(UserManager::class.java)
             val found = ArrayList<AppEntry>()
@@ -98,7 +121,7 @@ object Apps {
                 val was = old[key]?.takeIf { valid && it.stamp == stamp && it.pkg != changed }
                 if (was != null) { found += was; continue }
                 fresh = true
-                found += AppEntry(cn, user, key, i.label.toString().trim(), stamp, draw(i))
+                found += AppEntry(cn, user, key, i.label.toString().trim(), stamp, draw(i).let { if (neon) Neon.icon(it) else it })
             }
             probeSeen = probeNow; setupSeen = setupNow
             if (!fresh && found.size == old.size && old.isNotEmpty()) return@execute
@@ -136,7 +159,7 @@ object Apps {
     private var known: Map<String, AppEntry> = emptyMap()
     private var probeSeen = 0
     private var setupSeen = ""
-    private fun file() = File(app.noBackupFilesDir, "apps.bin")
+    private fun file(neon: Boolean) = File(app.noBackupFilesDir, if (neon) "apps-neon2.bin" else "apps.bin")
     /** Names depend on the language, icons on the density and the system version. */
     private fun setup() = "1/${dp(ICON)}/${app.resources.configuration.locales.toLanguageTags()}/${Build.FINGERPRINT}"
 
@@ -160,12 +183,12 @@ object Apps {
                 o.writeInt(png.size()); png.writeTo(o)
             }
         }
-        tmp.renameTo(file())
+        tmp.renameTo(file(neon))
     }
 
-    private fun readCache(): List<AppEntry> {
+    private fun readCache(neon: Boolean): List<AppEntry> {
         val um = app.getSystemService(UserManager::class.java)
-        DataInputStream(file().readBytes().inputStream()).use { d ->
+        DataInputStream(file(neon).readBytes().inputStream()).use { d ->
             setupSeen = d.readUTF()
             if (setupSeen != setup()) return emptyList()
             probeSeen = d.readInt()

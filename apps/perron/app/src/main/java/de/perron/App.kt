@@ -9,12 +9,13 @@ import kotlin.math.roundToInt
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Look.load(this); Flow.load(this)
         Apps.init(this)
         LockService.sync(this) // however the process was started: update, reboot, restart after low memory
     }
 }
 
-const val ACCENT = 0xFFFFC94A.toInt()
+val ACCENT: Int get() = Look.now.accent
 
 fun dp(v: Float): Int = (v * Resources.getSystem().displayMetrics.density).roundToInt()
 fun dp(v: Int): Int = dp(v.toFloat())
@@ -28,6 +29,24 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("rows", 6); set(v) = sp.edit().putInt("rows", v).apply()
     var labels: Boolean
         get() = sp.getBoolean("labels", true); set(v) = sp.edit().putBoolean("labels", v).apply()
+    var theme: String
+        get() = sp.getString("theme", null) ?: "evening"; set(v) = sp.edit().putString("theme", v).apply()
+    var neonIcons: Boolean
+        get() = sp.getBoolean("neonIcons", true); set(v) = sp.edit().putBoolean("neonIcons", v).apply()
+    /** Moving light in the neon theme. */
+    var motion: Boolean
+        get() = sp.getBoolean("motion", true); set(v) = sp.edit().putBoolean("motion", v).apply()
+    /** Power saving: nothing moves and nothing measures by itself. */
+    var saver: Boolean
+        get() = sp.getBoolean("saver", false); set(v) = sp.edit().putBoolean("saver", v).apply()
+    /** The last forecast and the stops of the board, both as JSON. */
+    var weather: String?
+        get() = sp.getString("weather", null); set(v) = sp.edit().putString("weather", v).apply()
+    var stops: String?
+        get() = sp.getString("stops", null); set(v) = sp.edit().putString("stops", v).apply()
+    /** What the second list is sorted by: 0 = launches, otherwise time on screen over that many days. */
+    var often: Int
+        get() = sp.getInt("often", 0); set(v) = sp.edit().putInt("often", v).apply()
     var lock: Boolean
         get() = sp.getBoolean("lock", false); set(v) = sp.edit().putBoolean("lock", v).apply()
     var noteText: Boolean

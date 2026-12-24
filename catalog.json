@@ -1,5 +1,5 @@
 {
-  "rev": 4,
+  "rev": 5,
   "apps": [
     {
       "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
@@ -62,8 +62,8 @@
       "category": { "ru": "Инструменты", "en": "Tools" },
       "tagline": { "ru": "Домашний экран со списком по алфавиту", "en": "A home screen with an alphabetical app list" },
       "about": {
-        "ru": "Лаунчер без лишнего.\n\n• Одна сетка для приложений и виджетов\n• Свайп вверх: все приложения по алфавиту, поиск и колонка букв\n• Свайп влево: приложения по числу запусков\n• Размер сетки и подписи настраиваются",
-        "en": "A launcher without the clutter.\n\n• One grid for apps and widgets\n• Swipe up for all apps in alphabetical order, with search and a letter column\n• Swipe left for apps sorted by number of launches\n• Adjustable grid size and labels"
+        "ru": "Лаунчер без лишнего.\n\n• Одна сетка для приложений и виджетов\n• Свайп вверх: все приложения по алфавиту, поиск и колонка букв\n• Свайп влево: приложения по числу запусков и времени в них\n• Свайп вправо: скорость, погода и табло выбранных остановок\n• Темы, в том числе «Неон» с анимацией и живыми обоями\n• Режим энергосбережения\n• Размер сетки и подписи настраиваются",
+        "en": "A launcher without the clutter.\n\n• One grid for apps and widgets\n• Swipe up for all apps in alphabetical order, with search and a letter column\n• Swipe left for apps sorted by number of launches or time spent\n• Swipe right for speed, weather and departures from your stops\n• Themes, including Neon with animation and live wallpapers\n• Power saving switch\n• Adjustable grid size and labels"
       },
       "repo": "QwertyQwertovich/depo", "source": "apps/perron", "tagPrefix": "perron-", "asset": "Perron.apk", "minSdk": 29,
       "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
