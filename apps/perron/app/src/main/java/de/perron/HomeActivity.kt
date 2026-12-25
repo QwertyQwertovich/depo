@@ -26,8 +26,10 @@ class HomeActivity : Activity() {
     private lateinit var root: Root
     private lateinit var grid: HomeGrid
     private lateinit var drawer: AppsPanel   // swipe up: alphabet
-    private lateinit var board: Board         // swipe right: speed, weather, departures
+    private lateinit var board: Board         // swipe right: weather, departures
+    private lateinit var tools: Tools         // swipe right twice: speed, noise, power saving
     private lateinit var often: AppsPanel    // swipe left: by launch count
+    private lateinit var since: SincePage     // swipe left twice: time since the last start
     private lateinit var awm: AppWidgetManager
     private lateinit var host: AppWidgetHost
     private var pendingWidget = -1
@@ -35,7 +37,7 @@ class HomeActivity : Activity() {
     private var shownConfig = ""
     private var shownLook = ""
     private val io = Executors.newSingleThreadExecutor()
-    private val ticker = Ticker { grid.shimmer(); drawer.shimmer(); board.shimmer(); often.shimmer() }
+    private val ticker = Ticker { grid.shimmer(); drawer.shimmer(); often.shimmer(); pages().forEach { it.shimmer() } }
     private var shownMotion = false
     private val onApps: () -> Unit = { appsChanged() }
 
@@ -55,9 +57,10 @@ class HomeActivity : Activity() {
         grid.items = HomeItem.load(prefs.layout)
         drawer = AppsPanel(this, true, ::openFromPanel, ::panelHold)
         often = AppsPanel(this, false, ::openFromPanel, ::panelHold)
-        board = Board(this) { // power saving switched: stop or start everything that moves, then draw once more
+        board = Board(this); since = SincePage(this)
+        tools = Tools(this) { // power saving switched: stop or start everything that moves, then draw once more
             Flow.load(this); ticker.stop(); ticker.start()
-            grid.shimmer(); board.shimmer()
+            grid.shimmer(); pages().forEach { it.shimmer() }
         }
         root = Root(this)
         root.isFocusableInTouchMode = true // so that the search field does not take the focus by itself
@@ -65,6 +68,8 @@ class HomeActivity : Activity() {
         root.addView(drawer, FrameLayout.LayoutParams(-1, -1))
         root.addView(board, FrameLayout.LayoutParams(-1, -1))
         root.addView(often, FrameLayout.LayoutParams(-1, -1))
+        root.addView(tools, FrameLayout.LayoutParams(-1, -1))
+        root.addView(since, FrameLayout.LayoutParams(-1, -1))
         @Suppress("DEPRECATION")
         root.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         @Suppress("DEPRECATION")
@@ -73,7 +78,7 @@ class HomeActivity : Activity() {
             root.insetTop(t)
             drawer.setEdge(dp(3)) // the system gives the edge back: see systemGestureExclusionRects in LetterIndex
             grid.setPadding(dp(8), t + dp(8), dp(8), i.stableInsetBottom + dp(8))
-            drawer.setPadding(0, t, 0, bt); often.setPadding(0, t, 0, bt); board.setPadding(0, t, 0, bt)
+            drawer.setPadding(0, t, 0, bt); often.setPadding(0, t, 0, bt); pages().forEach { it.setPadding(0, t, 0, bt) }
             i
         }
         setContentView(root)
@@ -84,6 +89,15 @@ class HomeActivity : Activity() {
         host.appWidgetIds.filter { it !in used }.forEach { host.deleteAppWidgetId(it) }
         Apps.listen(onApps)
         if (Apps.loaded) appsChanged()
+        root.post { openAsked(intent) }
+    }
+
+    private fun pages() = listOf(board, tools, since)
+
+    /** From the notification of the count straight to its page. */
+    private fun openAsked(i: Intent?): Boolean {
+        if (i?.getBooleanExtra(Since.EXTRA, false) != true) return false
+        i.removeExtra(Since.EXTRA); root.showSince(); return true
     }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("pending", pendingWidget) }
@@ -98,20 +112,20 @@ class HomeActivity : Activity() {
         ticker.start()
         if (shownConfig != configKey()) rebuild()
         often.refresh()
-        root.wakeBoard()
+        root.wake()
     }
 
-    override fun onPause() { super.onPause(); ticker.stop(); board.leave() }
+    override fun onPause() { super.onPause(); ticker.stop(); pages().forEach { it.leave() } }
 
     override fun onRequestPermissionsResult(rc: Int, names: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, names, res)
         // refused for good: the system does not ask any more, only its settings help
-        if (rc == Board.REQ_PLACE && res.isNotEmpty() && res.none { it == 0 } && !shouldShowRequestPermissionRationale(names[0]))
+        if ((rc == Board.REQ_PLACE || rc == Tools.REQ_MIC) && res.isNotEmpty() && res.none { it == 0 } && !shouldShowRequestPermissionRationale(names[0]))
             runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
     }
 
     /** Home pressed while already here. */
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); endResize(); root.closePanels() }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); endResize(); if (!openAsked(i)) root.closePanels() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (resizeBar != null) endResize() else if (!root.searchBack()) root.closeTop() }
@@ -351,7 +365,7 @@ class HomeActivity : Activity() {
 
     // ------------------------------------------------------------------ gestures
 
-    /** Swipes for the two panels, long press and dragging of home items. */
+    /** Swipes for the panels, long press and dragging of home items. */
     private inner class Root(ctx: Context) : FrameLayout(ctx) {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         private var vt: VelocityTracker? = null
@@ -374,17 +388,18 @@ class HomeActivity : Activity() {
         private val hold = Runnable { onHold() }
 
         private fun size(p: View) = (if (p === drawer) height else width).coerceAtLeast(1).toFloat()
-        /** The board comes from the left, the launch counts from the right. */
-        private fun side(p: View) = if (p === board) -1 else 1
+        /** From the left: weather, and over it speed and noise. From the right: launch counts, and over them the count. */
+        private fun side(p: View) = if (p === board || p === tools) -1 else 1
         private fun openness(p: View) = if (p.visibility != VISIBLE) 0f else 1 - (if (p === drawer) p.translationY else p.translationX * side(p)) / size(p)
         private fun setOpen(p: View, f: Float) {
             val s = (1 - f.coerceIn(0f, 1f)) * size(p)
             if (p === drawer) p.translationY = s else p.translationX = s * side(p)
             p.visibility = if (f <= 0f) INVISIBLE else VISIBLE
-            if (p is AppsPanel) { if (f <= 0f) p.leave() } else if (f <= 0f) board.leave() else board.enter()
-            // the launch-count list may lie over the alphabet: the lower layers fade out below it
-            drawer.alpha = 1 - openness(often)
-            val most = maxOf(openness(drawer), openness(board), openness(often))
+            if (f <= 0f) { if (p is AppsPanel) p.leave() else (p as Page).leave() } else (p as? Page)?.enter()
+            // a page may lie over another one: the lower layers fade out below it
+            drawer.alpha = 1 - openness(often); often.alpha = 1 - openness(since); board.alpha = 1 - openness(tools)
+            if (board.alpha <= 0f) board.leave() else if (board.visibility == VISIBLE) board.enter()
+            val most = panels.maxOf { openness(it) }
             grid.alpha = 1 - most
             if (Look.now.light) Look.darkIcons(this, most > 0.9f)
         }
@@ -398,17 +413,22 @@ class HomeActivity : Activity() {
                 start()
             }
         }
-        private fun opened() = listOf(often, board, drawer).firstOrNull { it.visibility == VISIBLE }
+        /** The upper ones first. */
+        private val panels = listOf(since, tools, often, board, drawer)
+        private fun opened() = panels.firstOrNull { it.visibility == VISIBLE }
 
         fun closePanels(animate: Boolean = true) {
             anim?.cancel()
             val p = opened() ?: return
-            for (o in listOf(drawer, board)) if (o !== p && o.visibility == VISIBLE) setOpen(o, 0f)
+            for (o in panels) if (o !== p && o.visibility == VISIBLE) setOpen(o, 0f)
             if (animate) settle(p, false) else setOpen(p, 0f)
         }
 
-        /** The board sleeps while something covers the launcher. */
-        fun wakeBoard() { if (board.visibility == VISIBLE) board.enter() }
+        /** The pages sleep while something covers the launcher. */
+        fun wake() { (opened() as? Page)?.enter() }
+
+        /** The count lies over the launch counts, as if swiped there. */
+        fun showSince() { anim?.cancel(); for (o in panels) if (o !== often && o !== since) setOpen(o, 0f); setOpen(often, 1f); since.top(); setOpen(since, 1f) }
 
         /** Back while searching only ends the search. */
         fun searchBack() = opened() === drawer && drawer.back()
@@ -499,8 +519,10 @@ class HomeActivity : Activity() {
                     else if (!vertical) panel = if (dx > 0) board.also { it.top() } else often.also { it.refresh(); it.list.setSelection(0) }
                 drawer -> if (!vertical && dx < 0) panel = often.also { it.refresh(); it.list.setSelection(0) }
                     else if (vertical && dy > 0 && !drawer.list.canScrollList(-1) && sx < width - drawer.index.strip) panel = drawer
-                board -> if (!vertical && dx < 0 && !board.ownSwipe(sx, sy, dx)) panel = board
-                often -> if (!vertical && dx > 0) panel = often
+                board -> if (!vertical && !board.ownSwipe(sx, sy, dx)) panel = if (dx < 0) board else tools.also { it.top() }
+                often -> if (!vertical) panel = if (dx > 0) often else since.also { it.top() }
+                tools -> if (!vertical && dx < 0) panel = tools
+                since -> if (!vertical && dx > 0) panel = since
             }
         }
 

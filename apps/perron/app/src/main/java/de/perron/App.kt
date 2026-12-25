@@ -39,9 +39,19 @@ class Prefs(ctx: Context) {
     /** Power saving: nothing moves and nothing measures by itself. */
     var saver: Boolean
         get() = sp.getBoolean("saver", false); set(v) = sp.edit().putBoolean("saver", v).apply()
-    /** The last forecast and the stops of the board, both as JSON. */
+    /** The last forecast as JSON. */
     var weather: String?
         get() = sp.getString("weather", null); set(v) = sp.edit().putString("weather", v).apply()
+    /** Added to the noise reading, dB. */
+    var noiseShift: Int
+        get() = sp.getInt("noiseShift", 0); set(v) = sp.edit().putInt("noiseShift", v).apply()
+    var askedNotes: Boolean
+        get() = sp.getBoolean("askedNotes", false); set(v) = sp.edit().putBoolean("askedNotes", v).apply()
+    /** Named sets of stops as JSON; until 0.5 there was only one set, in [stops]. */
+    var sets: String?
+        get() = sp.getString("sets", null); set(v) = sp.edit().putString("sets", v).apply()
+    var set: Int
+        get() = sp.getInt("set", 0); set(v) = sp.edit().putInt("set", v).apply()
     var stops: String?
         get() = sp.getString("stops", null); set(v) = sp.edit().putString("stops", v).apply()
     /** What the second list is sorted by: 0 = launches, otherwise time on screen over that many days. */

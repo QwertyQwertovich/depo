@@ -5,9 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.*
-import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -16,11 +14,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.SpannableStringBuilder
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.widget.*
 import java.time.Instant
 import java.time.ZoneId
@@ -30,26 +31,13 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val BOLD: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-
-/** Swipe right: speed, power saving, weather and departures. Works only while it is on the screen. */
+/** Swipe right: weather and departures. */
 @SuppressLint("ViewConstructor")
-class Board(private val act: Activity, private val onSaver: () -> Unit) : FrameLayout(act) {
-    private val look = Look.now
-    private val prefs = Prefs(act)
+class Board(act: Activity) : Page(act) {
     private val ui = Handler(Looper.getMainLooper())
     private val lm = act.getSystemService(LocationManager::class.java)
-    private var active = false
     private val scroll = ScrollView(act).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(dp(16), dp(8), dp(16), dp(24)) }
     private val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-
-    private val speed = text(44f).apply { typeface = BOLD; text = "—"; look.glow(this, look.accent, 14); setPadding(dp(22), 0, dp(22), 0) } // room for the glow
-    private val speedNote = text(13f, look.muted)
-    private val graph = SpeedGraph(act)
-    private val measure = button(tr("Измерить", "Measure")) { if (allowed(true)) { byHand = true; gps() } else ask() }
-    private var byHand = false
-    private var gpsOn = false
-    private var lastFix = 0L
 
     private val now = text(30f).apply { typeface = BOLD }
     private val nowIcon = Sky(act)
@@ -63,38 +51,21 @@ class Board(private val act: Activity, private val onSaver: () -> Unit) : FrameL
     private var weatherError = false
 
     private val boards = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-    private var stops = Stop.load(prefs.stops)
-    private class Got(val at: Long, val list: List<Departure>?, val failed: Boolean)
-    private val got = HashMap<String, Got>()
+    private var sets = StopSet.load(prefs)
+    private var set = prefs.set.coerceIn(0, sets.size - 1)
+    private val stops get() = sets[set].stops
+    private val chips = LinearLayout(act)
+    private val chipsRow = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(chips) }
+    private class Got<T>(val at: Long, val list: List<T>?, val failed: Boolean)
+    private val got = HashMap<String, Got<Departure>>()
+    private val trips = HashMap<String, Got<Trip>>()
     private val busy = HashSet<String>()
     private var tick = 0
     private var retryAt = 0L
-    private val saverNote = text(13f, look.muted).apply { setPadding(0, 0, 0, dp(8)) }
+    /** Timetables of the coming days, for chosen directions that do not run soon. */
+    private val far = HashMap<String, Got<Departure>>()
 
     init {
-        background = look.listBack(); isClickable = true; visibility = View.INVISIBLE
-        col.addView(card().apply {
-            val left = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                clipChildren = false
-                addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; clipChildren = false; addView(speed, LinearLayout.LayoutParams(-2, -2).apply { marginStart = -dp(22); marginEnd = -dp(22) }); addView(text(15f, look.muted).apply { text = tr("км/ч", "km/h"); setPadding(dp(6), 0, 0, dp(9)) }) })
-                addView(speedNote)
-            }
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL; clipChildren = false; shine()
-                addView(left, LinearLayout.LayoutParams(dp(150), -2))
-                addView(FrameLayout(context).apply { addView(graph, LayoutParams(-1, -1)); addView(measure, LayoutParams(-2, dp(44), Gravity.CENTER)) }, LinearLayout.LayoutParams(0, dp(92), 1f))
-            }, shineRow())
-        }, gap())
-        col.addView(card(4).apply {
-            addView(Switch(context).apply {
-                text = tr("Энергосбережение", "Power saving"); textSize = 17f; setTextColor(look.text); minHeight = dp(48); isChecked = prefs.saver
-                fun tint(on: Int, off: Int) = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(on, off))
-                thumbTintList = tint(ACCENT, 0xFFA7B0B9.toInt()); trackTintList = tint(Look.alpha(ACCENT, 0x80), 0x80808A94.toInt())
-                setOnCheckedChangeListener { _, on -> prefs.saver = on; onSaver(); saverText(); if (on && !byHand) stopGps() else if (active) start() }
-            }, LinearLayout.LayoutParams(-1, -2))
-            addView(saverNote)
-        }, gap())
         col.addView(card().apply {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL; shine()
@@ -104,52 +75,24 @@ class Board(private val act: Activity, private val onSaver: () -> Unit) : FrameL
             addView(hoursRow, LinearLayout.LayoutParams(-1, dp(118)).apply { topMargin = dp(8) })
             addView(days, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(8) })
         }, gap())
+        col.addView(chipsRow, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(12) })
         col.addView(boards)
-        col.addView(button(tr("+ Остановка", "+ Stop")) { findStop() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(2) })
+        col.addView(button(tr("+ Добавить", "+ Add")) { add() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(2) })
         col.addView(text(12f, look.muted).apply { text = tr("Данные: Transitous, Open-Meteo.com", "Data: Transitous, Open-Meteo.com"); gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) })
         scroll.addView(col); addView(scroll, LayoutParams(-1, -1))
-        saverText(); showWeather(); showSpeed(); showStops()
-    }
-
-    // ------------------------------------------------------------------ parts
-
-    private fun saverText() { saverNote.text = if (prefs.saver) tr("Переливы и живые обои замерли, GPS только по кнопке", "Moving light and live wallpapers stand still, GPS only on request") else tr("Остановить переливы, живые обои и GPS", "Stop moving light, live wallpapers and GPS") }
-
-    private fun text(size: Float, color: Int = look.text) = TextView(act).apply { textSize = size; setTextColor(color) }
-    private fun gap() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
-    /** A row as large as the card, so that the glow in it is not cut off at the card's padding. */
-    private fun LinearLayout.shine() { setPadding(dp(14), dp(14), dp(14), dp(14)); clipToPadding = false }
-    private fun shineRow() = LinearLayout.LayoutParams(-1, -2).apply { setMargins(-dp(14), -dp(14), -dp(14), -dp(14)) }
-    private fun card(pad: Int = 14) = LinearLayout(act).apply {
-        orientation = LinearLayout.VERTICAL; clipToPadding = false; setPadding(dp(16), dp(pad), dp(16), dp(pad))
-        background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Look.alpha(look.text, if (look.light) 0x0F else 0x12)); if (look.neon) setStroke(dp(1), Look.alpha(look.accent, 0x38)) }
-    }
-    private fun button(s: String, f: () -> Unit) = text(15f, ACCENT).apply {
-        text = s; typeface = BOLD; gravity = Gravity.CENTER; setPadding(dp(18), 0, dp(18), 0); background = round(Look.alpha(look.accent, 0x24), 22f); setOnClickListener { f() }
+        showWeather(); showSets(); showStops()
     }
 
     // ------------------------------------------------------------------ life
 
-    /** The panel comes on the screen. */
-    fun enter() {
-        if (active) return
-        active = true; tick = 0
-        start(); ui.removeCallbacks(beat); ui.post(beat)
-    }
-    /** It is gone, or the launcher is covered: nothing goes on. */
-    fun leave() { if (!active) return; active = false; byHand = false; stopGps(); ui.removeCallbacks(beat) }
-    fun top() = scroll.scrollTo(0, 0)
-
-    private fun start() {
-        showSpeed()
-        if (allowed(true) && (!prefs.saver || byHand)) gps()
-        loadWeather(); stops.forEach { loadStop(it) }
-    }
+    override fun onEnter() { tick = 0; loadWeather(); stops.forEach { loadStop(it) }; ui.removeCallbacks(beat); ui.post(beat) }
+    override fun onLeave() { lm.removeUpdates(onPlace); ui.removeCallbacks(beat) }
+    override fun top() { scroll.scrollTo(0, 0); hoursRow.scrollTo(0, 0) } // the hours start with this one again
+    override fun onShimmer() = hours.invalidate()
 
     private val beat = object : Runnable {
         override fun run() {
             if (!active) return
-            showSpeed()
             if (tick % 10 == 0) showStops()
             if (tick > 0 && tick % 60 == 0 && !prefs.saver) { stops.forEach { loadStop(it) }; loadWeather() }
             tick++
@@ -157,64 +100,69 @@ class Board(private val act: Activity, private val onSaver: () -> Unit) : FrameL
         }
     }
 
-    fun shimmer() {
-        if (visibility != VISIBLE || alpha <= 0) return
-        background.invalidateSelf(); graph.invalidate(); hours.invalidate()
-        look.glow(speed, Flow.color(Flow.t / 7), 14)
+    /** True when the finger is on a row that can still move that way: the sets or the hours. */
+    override fun ownSwipe(x: Float, y: Float, dx: Float): Boolean {
+        val at = IntArray(2); val me = IntArray(2); getLocationInWindow(me)
+        return listOf(chipsRow, hoursRow).any { v ->
+            v.getLocationInWindow(at); val top = at[1] - me[1]
+            v.visibility == VISIBLE && y >= top && y < top + v.height && v.canScrollHorizontally(if (dx < 0) 1 else -1)
+        }
     }
 
-    /** True when the finger is on the hours and they can still move that way. */
-    fun ownSwipe(x: Float, y: Float, dx: Float): Boolean {
-        if (hoursRow.visibility != VISIBLE) return false
-        val at = IntArray(2); val me = IntArray(2); hoursRow.getLocationInWindow(at); getLocationInWindow(me)
-        val top = at[1] - me[1]
-        return y >= top && y < top + hoursRow.height && hoursRow.canScrollHorizontally(if (dx < 0) 1 else -1)
+    // ------------------------------------------------------------------ sets of stops
+
+    private fun showSets() {
+        chips.removeAllViews()
+        fun chip(s: String, on: Boolean, f: (View) -> Unit) = text(15f, if (on) (if (Color.luminance(look.accent or (0xFF shl 24)) > 0.35f) 0xFF10141A.toInt() else -1) else look.text).apply {
+            text = s; typeface = if (on) BOLD else Typeface.DEFAULT; gravity = Gravity.CENTER; maxLines = 1; isSelected = on; minWidth = dp(48); setPadding(dp(16), 0, dp(16), 0)
+            background = round(if (on) look.accent else Look.alpha(look.text, 0x1A), 22f); setOnClickListener { f(it) }
+        }
+        sets.forEachIndexed { i, x ->
+            val on = i == set
+            val v = chip(x.name, on) { if (on) setMenu(it) else pickSet(i) }.apply { setOnLongClickListener { if (!on) pickSet(i); setMenu(chips.getChildAt(i)); true } }
+            chips.addView(v, LinearLayout.LayoutParams(-2, -1).apply { marginEnd = dp(8) })
+            if (on) chipsRow.post { if (v.left < chipsRow.scrollX || v.right > chipsRow.scrollX + chipsRow.width - dp(24)) chipsRow.scrollTo(v.left - dp(24), 0) }
+        }
+        chips.addView(chip("+", false) { nameSet(tr("Новый набор остановок", "New set of stops"), "") { n -> keepSets(sets + StopSet(n, emptyList()), sets.size); add() } }.apply { contentDescription = tr("Новый набор", "New set") }, LinearLayout.LayoutParams(-2, -1).apply { marginEnd = dp(8) })
     }
 
-    // ------------------------------------------------------------------ place and speed
+    private fun keepSets(l: List<StopSet>, now: Int) { sets = l; set = now.coerceIn(0, l.size - 1); StopSet.save(prefs, l); prefs.set = set; showSets(); showStops(); if (active) stops.forEach { loadStop(it) } }
+    private fun pickSet(i: Int) = keepSets(sets, i)
+
+    private fun setMenu(v: View) {
+        val i = set; val x = sets[i]
+        fun swap(n: Int) = keepSets(sets.toMutableList().apply { removeAt(i); add(n, x) }, n)
+        PopupMenu(act, v).apply {
+            menu.add(tr("Переименовать", "Rename")).setOnMenuItemClickListener { nameSet(tr("Название набора", "Name of the set"), x.name) { n -> keepSets(sets.mapIndexed { k, o -> if (k == i) StopSet(n, o.stops) else o }, i) }; true }
+            if (i > 0) menu.add(tr("Левее", "Move left")).setOnMenuItemClickListener { swap(i - 1); true }
+            if (i < sets.size - 1) menu.add(tr("Правее", "Move right")).setOnMenuItemClickListener { swap(i + 1); true }
+            if (sets.size > 1) menu.add(tr("Удалить", "Delete")).setOnMenuItemClickListener {
+                fun go() = keepSets(sets.filterIndexed { k, _ -> k != i }, i - 1)
+                if (x.stops.isEmpty()) go() else AlertDialog.Builder(act).setTitle(tr("Удалить набор «${x.name}»?", "Delete the set “${x.name}”?")).setMessage(x.stops.joinToString("\n") { it.title })
+                    .setPositiveButton(tr("Удалить", "Delete")) { _, _ -> go() }.setNegativeButton(tr("Отмена", "Cancel"), null).show()
+                true
+            }
+        }.show()
+    }
+
+    private fun nameSet(title: String, old: String, f: (String) -> Unit) {
+        val e = EditText(act).apply { isSingleLine = true; textSize = 18f; hint = tr("Например, Дом или Работа", "Home or Work, for example"); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; filters = arrayOf(android.text.InputFilter.LengthFilter(24)); setText(old); selectAll() }
+        val d = AlertDialog.Builder(act).setTitle(title).setView(FrameLayout(act).apply { addView(e, LayoutParams(-1, -2).apply { setMargins(dp(20), dp(8), dp(20), 0) }) })
+            .setPositiveButton(tr("Готово", "Done")) { _, _ -> f(e.text.toString().trim().ifEmpty { old.ifEmpty { tr("Набор ${sets.size + 1}", "Set ${sets.size + 1}") } }) }.setNegativeButton(tr("Отмена", "Cancel"), null).create()
+        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show(); e.requestFocus()
+    }
+
+    // ------------------------------------------------------------------ place
 
     private fun allowed(fine: Boolean) = act.checkSelfPermission(if (fine) Manifest.permission.ACCESS_FINE_LOCATION else Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun ask() = act.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_PLACE)
 
-    private val onGps = object : LocationListener {
-        override fun onLocationChanged(l: Location) {
-            lastFix = SystemClock.elapsedRealtime()
-            val v = if (l.hasSpeed()) l.speed * 3.6f else 0f
-            graph.add(lastFix, if (v < 1.5f) 0f else v) // a phone at rest drifts a little
-            showSpeed(); place(l)
-        }
-        // abstract before Android 11
-        @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
-        override fun onProviderEnabled(p: String) {}
-        override fun onProviderDisabled(p: String) {}
-    }
     private val onPlace = object : LocationListener {
         override fun onLocationChanged(l: Location) { lm.removeUpdates(this); place(l) }
         @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
         override fun onProviderEnabled(p: String) {}
         override fun onProviderDisabled(p: String) {}
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun gps() {
-        if (gpsOn || !active) return
-        gpsOn = runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, onGps); true }.getOrDefault(false)
-        showSpeed()
-    }
-    private fun stopGps() { lm.removeUpdates(onGps); lm.removeUpdates(onPlace); gpsOn = false; if (active) showSpeed() }
-
-    private fun showSpeed() {
-        val fresh = gpsOn && lastFix > 0 && SystemClock.elapsedRealtime() - lastFix < 5000
-        speed.text = if (fresh) "${graph.last().roundToInt()}" else "—"
-        measure.visibility = if (gpsOn) GONE else VISIBLE
-        graph.visibility = if (gpsOn || graph.any()) VISIBLE else INVISIBLE
-        speedNote.text = when {
-            !allowed(true) -> tr("Нужно точное местоположение", "Needs the precise location")
-            !gpsOn -> tr("GPS выключен", "GPS is off")
-            !lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> tr("Местоположение выключено", "Location is turned off")
-            !fresh -> tr("Ищу спутники…", "Looking for satellites…")
-            else -> tr("макс. ${graph.top().roundToInt()} за 5 мин", "max ${graph.top().roundToInt()} in 5 min")
-        }
     }
 
     // ------------------------------------------------------------------ weather
@@ -264,158 +212,267 @@ class Board(private val act: Activity, private val onSaver: () -> Unit) : FrameL
     // ------------------------------------------------------------------ departures
 
     private fun loadStop(s: Stop) {
-        if (got[s.id]?.let { SystemClock.elapsedRealtime() - it.at < 25_000 } == true || !busy.add(s.id)) return
+        if (s.isRoute) return loadTrips(s)
+        if (got[s.key]?.let { SystemClock.elapsedRealtime() - it.at < 25_000 } == true || !busy.add(s.key)) return
         io.execute {
-            val r = runCatching { Departure.fetch(s, if (s.ways.isEmpty()) 20 else 90) }
-            ui.post { busy -= s.id; got[s.id] = Got(SystemClock.elapsedRealtime(), r.getOrNull() ?: got[s.id]?.list, r.isFailure); showStops() }
+            val r = runCatching { Departure.next(s, if (s.ways.isEmpty()) 40 else 90) }
+            ui.post {
+                busy -= s.key
+                got[s.key] = Got(SystemClock.elapsedRealtime(), r.getOrNull() ?: got[s.key]?.list, r.isFailure); showStops()
+                r.getOrNull()?.let { l -> if (s.ways.any { w -> l.none { it.way == w } }) loadFar(s) }
+            }
+        }
+    }
+
+    /** Some chosen direction is not among the next departures: look further ahead, but not every minute. */
+    private fun loadFar(s: Stop) {
+        if (far[s.key]?.let { SystemClock.elapsedRealtime() - it.at < 3 * 3600_000 } == true || !busy.add("far " + s.key)) return
+        io.execute {
+            val r = runCatching { Departure.ahead(s).filter { it.way in s.ways } }
+            ui.post { busy -= "far " + s.key; r.onSuccess { far[s.key] = Got(SystemClock.elapsedRealtime(), it, false); showStops() } }
         }
     }
 
     private fun showStops() {
         boards.removeAllViews()
-        for (s in stops) boards.addView(card().apply {
-            val g = got[s.id]
+        for (s in stops) boards.addView(if (s.isRoute) routeCard(s) else card().apply {
+            val g = got[s.key]
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(text(17f).apply { text = s.name; typeface = BOLD; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; if (look.neon) setTextColor(look.accent) }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(text(22f, look.muted).apply { text = "⋮"; gravity = Gravity.CENTER; contentDescription = tr("Настроить остановку", "Stop settings"); setOnClickListener { stopMenu(s, it) } }, LinearLayout.LayoutParams(dp(40), dp(36)))
             })
             val t = System.currentTimeMillis()
-            val l = g?.list?.filter { it.time > t - 30_000 && (s.ways.isEmpty() || it.way in s.ways) }?.take(6)
-            if (l.isNullOrEmpty()) addView(text(14f, look.muted).apply {
-                text = when { g == null -> tr("Загружаю…", "Loading…"); g.failed -> tr("Нет связи", "No connection"); else -> tr("В ближайшее время отправлений нет", "No departures soon") }
+            val near = g?.list.orEmpty(); val end = near.lastOrNull()?.time ?: 0L
+            val soon = near.filter { it.time > t - 30_000 && s.shows(it) }
+            val later = far[s.key]?.list.orEmpty().filter { it.time > end && it.time > t && it.way in s.ways }
+            // one row for each line and direction, or one for each departure; those of other days only fill up a short list
+            val rows = if (s.merge) (soon + later).groupBy { it.way }.values.map { it.take(3) }.take(if (s.rows > 0) s.rows else soon.distinctBy { it.way }.size.coerceIn(6, 12))
+                else (soon + later).take(if (s.rows > 0) s.rows else 6).map { listOf(it) }
+            if (rows.isEmpty()) addView(text(14f, look.muted).apply {
+                text = when { g == null || "far " + s.key in busy -> tr("Загружаю…", "Loading…"); g.failed -> tr("Нет связи", "No connection"); else -> tr("В ближайшее время отправлений нет", "No departures soon") }
             }) else {
-                l.forEach { addView(row(it, t), LinearLayout.LayoutParams(-1, dp(36))) }
-                if (g.failed) addView(text(12f, look.muted).apply { text = tr("Нет связи, показано последнее", "No connection, showing the last data") })
+                rows.forEach { addView(row(it, t), LinearLayout.LayoutParams(-1, dp(36))) }
+                if (g?.failed == true) addView(text(12f, look.muted).apply { text = tr("Нет связи, показано последнее", "No connection, showing the last data") })
             }
         }, gap())
     }
 
-    private fun row(d: Departure, t: Long) = LinearLayout(act).apply {
+    /** Departures of one line in one direction: the first one large, up to two more after it. */
+    private fun row(l: List<Departure>, t: Long) = LinearLayout(act).apply {
         gravity = Gravity.CENTER_VERTICAL
-        val c = if (d.color == 0 || d.color == Color.BLACK) look.mix(0.5f) else d.color
-        addView(text(14f, if (Color.luminance(c) > 0.45f) Color.BLACK else -1).apply { text = d.line; typeface = BOLD; gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(6), 0, dp(6), 0); background = round(c or (0xFF shl 24), 7f); minWidth = dp(40) }, LinearLayout.LayoutParams(-2, dp(24)))
+        val d = l[0]; val zone = ZoneId.systemDefault()
+        addView(badge(if (l.size > 1) d.group else d.line, d.color, 40), LinearLayout.LayoutParams(-2, dp(24)))
         addView(text(15f).apply { text = d.head; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (d.live && d.late != 0 && !d.cancelled) addView(text(13f, if (d.late > 1) 0xFFFF7A5C.toInt() else 0xFF5FD08A.toInt()).apply { text = if (d.late > 0) "+${d.late}" else "−${-d.late}"; setPadding(0, 0, dp(8), 0) })
-        val m = ((d.time - t) / 60_000).toInt()
-        addView(text(16f, if (d.live) ACCENT else look.text).apply {
-            typeface = BOLD; gravity = Gravity.END; minWidth = dp(56)
-            text = when { d.cancelled -> tr("отменён", "cancelled"); m < 1 -> tr("сейчас", "now"); m < 60 -> tr("$m мин", "$m min"); else -> clock(d.time, ZoneId.systemDefault()) }
-            if (d.cancelled) setTextColor(0xFFFF7A5C.toInt())
-        })
-        if (d.cancelled) alpha = 0.6f
-        contentDescription = "${d.line} ${d.head}, ${clock(d.time, ZoneId.systemDefault())}"
+        if (d.live && d.late != 0 && !d.cancelled) addView(text(13f, if (d.late > 1) LATE else 0xFF5FD08A.toInt()).apply { text = if (d.late > 0) "+${d.late}" else "−${-d.late}"; setPadding(0, 0, dp(8), 0) })
+        fun minutes(x: Departure) = ((x.time - t) / 60_000).toInt()
+        val s = SpannableStringBuilder()
+        l.forEachIndexed { i, x ->
+            val m = minutes(x); val from = s.length
+            if (i > 0) s.append(" · ")
+            val a = s.length
+            s.append(when {
+                x.cancelled && l.size == 1 -> tr("отменён", "cancelled")
+                m < 1 -> tr("сейчас", "now")
+                m < 60 -> "$m"
+                else -> soon(x.time, t, zone)
+            })
+            // the word once after the last of the minutes
+            if (!(x.cancelled && l.size == 1) && m in 1..59 && l.getOrNull(i + 1)?.let { minutes(it) < 60 } != true) s.append(tr(" мин", " min"))
+            if (i > 0) { s.setSpan(ForegroundColorSpan(look.muted), from, a, 0); s.setSpan(RelativeSizeSpan(0.88f), from, s.length, 0) }
+            s.setSpan(ForegroundColorSpan(if (x.cancelled) LATE else if (x.live) ACCENT else look.text), a, s.length, 0)
+            if (x.cancelled && l.size > 1) s.setSpan(StrikethroughSpan(), a, s.length, 0)
+        }
+        addView(text(16f).apply { typeface = BOLD; gravity = Gravity.END; minWidth = dp(56); maxLines = 1; text = s })
+        if (l.all { it.cancelled }) alpha = 0.6f
+        contentDescription = "${d.line} ${d.head}, " + l.joinToString { clock(it.time, zone) + if (it.cancelled) tr(" отменён", " cancelled") else "" }
     }
 
-    private fun keep(l: List<Stop>) { stops = l; prefs.stops = Stop.save(l); showStops() }
+    private fun badge(line: String, color: Int, least: Int): TextView {
+        val c = if (color == 0 || color == Color.BLACK) look.mix(0.5f) else color
+        return text(14f, if (Color.luminance(c) > 0.45f) Color.BLACK else -1).apply { text = line; typeface = BOLD; gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(6), 0, dp(6), 0); background = round(c or (0xFF shl 24), 7f); minWidth = dp(least) }
+    }
+
+    /** The clock, with the day if it is not today. */
+    private fun soon(time: Long, t: Long, z: ZoneId): String {
+        val a = Instant.ofEpochMilli(time).atZone(z)
+        return if (time - t < 12 * 3600_000 || a.toLocalDate() == Instant.ofEpochMilli(t).atZone(z).toLocalDate()) clock(time, z) else a.dayOfWeek.getDisplayName(TextStyle.SHORT, UI_LOCALE) + " " + clock(time, z)
+    }
+
+    private fun keep(l: List<Stop>) { sets = sets.mapIndexed { i, x -> if (i == set) StopSet(x.name, l) else x }; StopSet.save(prefs, sets); showStops() }
+
+    /** A changed stop loads anew. */
+    private fun change(s: Stop, n: Stop) { keep(stops.map { if (it.same(s)) n else it }); loadStop(n) }
 
     private fun stopMenu(s: Stop, v: View) = PopupMenu(act, v, Gravity.END).apply {
-        menu.add(tr("Направления", "Directions")).setOnMenuItemClickListener { ways(s); true }
+        if (!s.isRoute) menu.add(tr("Что показывать", "What to show")).setOnMenuItemClickListener { ways(s); true }
+        if (!s.isRoute) menu.add(tr("Одной строкой", "One row per direction")).apply { isCheckable = true; isChecked = s.merge }.setOnMenuItemClickListener { keep(stops.map { if (it.same(s)) it.with(merge = !s.merge) else it }); true }
+        menu.add(if (s.rows > 0) tr("Строк: ${s.rows}", "Rows: ${s.rows}") else tr("Строк: авто", "Rows: auto")).setOnMenuItemClickListener { rowCount(s); true }
         if (stops.firstOrNull() !== s) menu.add(tr("Выше", "Move up")).setOnMenuItemClickListener { val i = stops.indexOf(s); keep(stops.toMutableList().apply { removeAt(i); add(i - 1, s) }); true }
-        menu.add(tr("Убрать", "Remove")).setOnMenuItemClickListener { keep(stops.filter { it.id != s.id }); true }
+        if (sets.size > 1) menu.add(tr("В другой набор", "To another set")).setOnMenuItemClickListener {
+            val to = sets.indices.filter { it != set }
+            AlertDialog.Builder(act).setTitle(s.title).setItems(to.map { sets[it].name }.toTypedArray()) { _, n ->
+                keepSets(sets.mapIndexed { i, x -> when (i) { set -> StopSet(x.name, x.stops.filter { !it.same(s) }); to[n] -> StopSet(x.name, x.stops.filter { !it.same(s) } + s); else -> x } }, set)
+            }.show(); true
+        }
+        menu.add(tr("Убрать", "Remove")).setOnMenuItemClickListener { keep(stops.filter { !it.same(s) }); true }
     }.show()
 
-    /** Lines and directions of the next hours, to tick the wanted ones. */
+    private fun rowCount(s: Stop) {
+        val p = NumberPicker(act).apply { minValue = 0; maxValue = 20; displayedValues = Array(21) { if (it == 0) tr("Авто", "Auto") else "$it" }; value = s.rows; wrapSelectorWheel = false; descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        AlertDialog.Builder(act).setTitle(tr("Сколько строк показывать", "How many rows to show")).setView(p)
+            .setPositiveButton(tr("Готово", "Done")) { _, _ -> keep(stops.map { if (it.same(s)) it.with(rows = p.value) else it }); trips -= s.key; stops.forEach { loadStop(it) } }.setNegativeButton(tr("Отмена", "Cancel"), null).show()
+    }
+
+    /** Everything that runs here within a week, by kind of transport: whole kinds or single directions can be ticked. */
     private fun ways(s: Stop) {
         Toast.makeText(act, tr("Загружаю направления…", "Loading directions…"), Toast.LENGTH_SHORT).show()
         io.execute {
-            val r = runCatching { Departure.fetch(s, 150) }
+            val r = runCatching { Departure.ahead(s) }
             ui.post {
                 if (act.isFinishing || act.isDestroyed) return@post
                 val l = r.getOrNull() ?: return@post Toast.makeText(act, tr("Нет связи", "No connection"), Toast.LENGTH_SHORT).show()
-                // chosen ones stay in the list even if they do not run right now
-                val all = (l.map { it.way } + s.ways).distinct().sortedWith(compareBy({ it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 9999 }, { it }))
-                val on = BooleanArray(all.size) { all[it] in s.ways }
-                AlertDialog.Builder(act).setTitle(s.name).setMultiChoiceItems(all.toTypedArray(), on) { _, i, v -> on[i] = v }
-                    .setPositiveButton(tr("Готово", "Done")) { _, _ ->
-                        val n = Stop(s.id, s.name, all.filterIndexed { i, _ -> on[i] }.toSet())
-                        got -= s.id; keep(stops.map { if (it.id == s.id) n else it }); loadStop(n)
-                    }
-                    .setNeutralButton(tr("Показывать все", "Show all")) { _, _ -> val n = Stop(s.id, s.name, emptySet()); got -= s.id; keep(stops.map { if (it.id == s.id) n else it }); loadStop(n) }.show()
+                choose(s, l)
             }
         }
     }
 
-    private fun findStop() {
-        val found = ArrayList<Stop.Companion.Found>()
-        val names = ArrayAdapter<String>(act, android.R.layout.simple_list_item_1)
-        val note = text(14f, look.muted).apply { setPadding(dp(24), dp(4), dp(24), dp(8)); text = tr("Название остановки, лучше с городом", "Name of the stop, best with the city") }
-        val field = EditText(act).apply { isSingleLine = true; textSize = 17f; hint = tr("Остановка", "Stop"); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; imeOptions = EditorInfo.IME_ACTION_SEARCH }
-        val list = ListView(act).apply { adapter = names }
-        val dialog = AlertDialog.Builder(act).setTitle(tr("Добавить остановку", "Add a stop")).setView(LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(field, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(20), dp(8), dp(20), 0) }); addView(note); addView(list, LinearLayout.LayoutParams(-1, dp(300)))
-        }).create()
-        var asked = ""
-        val go = Runnable {
-            val q = field.text.toString().trim()
-            if (q.length < 3 || q == asked) return@Runnable
-            asked = q; note.text = tr("Ищу…", "Searching…")
-            io.execute {
-                val r = runCatching { Stop.search(q, weather) }
-                ui.post {
-                    if (q != asked) return@post // a newer search is running
-                    found.clear(); names.clear()
-                    r.onSuccess { found += it; names.addAll(it.map { f -> if (f.area.isEmpty() || f.area in f.name) f.name else "${f.name} (${f.area})" }) }.onFailure { asked = "" }
-                    note.text = if (r.isFailure) tr("Нет связи", "No connection") else if (found.isEmpty()) tr("Ничего не нашлось", "Nothing found") else tr("Выбери остановку", "Choose a stop")
-                }
+    private fun choose(s: Stop, l: List<Departure>) {
+        val byLine = compareBy<String>({ it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 9999 }, { it })
+        val groups = LinkedHashMap<String, List<String>>()
+        l.groupBy({ it.kind }, { it.way }).toSortedMap(compareBy { Departure.order.indexOf(it) }).forEach { (k, v) -> groups[k] = v.distinct().sortedWith(byLine) }
+        val lost = s.ways - groups.values.flatten().toSet() // chosen before, but gone from the timetable
+        val real = groups.keys.toSet()
+        if (lost.isNotEmpty()) groups[""] = lost.sortedWith(byLine)
+        val on = HashSet<String>().apply { for ((k, v) in groups) if (s.all || k in s.kinds) addAll(v); addAll(s.ways) }
+        val items = groups.flatMap { (k, v) -> listOf(k to null) + v.map { k to it } }
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = items.size
+            override fun getItem(p: Int) = items[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, old: View?, parent: ViewGroup): View {
+                val (k, w) = items[p]
+                val v = old as? CheckBox ?: CheckBox(act).apply { isClickable = false; isFocusable = false; maxLines = 2 }
+                v.text = w ?: if (k.isEmpty()) tr("Сейчас не ходят", "Not running now") else Departure.kindName(k)
+                v.isChecked = if (w == null) groups[k]!!.all { it in on } else w in on
+                v.textSize = if (w == null) 17f else 16f; v.typeface = if (w == null) BOLD else Typeface.DEFAULT
+                v.setTextColor(if (w == null) ACCENT else look.text)
+                v.layoutParams = AbsListView.LayoutParams(-1, dp(if (w == null) 52 else 46)); v.setPadding(dp(8), 0, dp(20), 0)
+                v.translationX = dp(if (w == null) 16 else 34).toFloat()
+                return v
             }
         }
-        field.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable) { ui.removeCallbacks(go); ui.postDelayed(go, 700) }
-        })
-        field.setOnEditorActionListener { _, _, _ -> ui.removeCallbacks(go); go.run(); true }
-        list.setOnItemClickListener { _, _, p, _ ->
-            val f = found.getOrNull(p) ?: return@setOnItemClickListener
-            dialog.dismiss()
-            if (stops.any { it.id == f.id }) return@setOnItemClickListener
-            val s = Stop(f.id, f.name, emptySet())
-            keep(stops + s); loadStop(s); ways(s)
+        val list = ListView(act).apply { this.adapter = adapter; divider = null; setOnItemClickListener { _, _, p, _ ->
+            val (k, w) = items[p]
+            if (w == null) groups[k]!!.let { if (on.containsAll(it)) on.removeAll(it.toSet()) else on.addAll(it) } else if (!on.remove(w)) on += w
+            adapter.notifyDataSetChanged()
+        } }
+        AlertDialog.Builder(act).setTitle(s.name).setView(list)
+            .setPositiveButton(tr("Готово", "Done")) { _, _ ->
+                val full = real.filter { on.containsAll(groups[it]!!) }.toSet()
+                val some = groups.filterKeys { it !in full }.mapValues { (_, v) -> v.filter { it in on } }.filterValues { it.isNotEmpty() }
+                // everything ticked, or nothing: no filter at all
+                change(s, if (full == real && some.isEmpty() || on.isEmpty()) s.with(emptySet(), emptySet(), emptySet())
+                    else s.with(some.values.flatten().toSet(), full, some.keys.filter { it.isNotEmpty() }.toSet().let { if ("" in some) emptySet() else it }))
+            }
+            .setNeutralButton(tr("Показывать все", "Show all")) { _, _ -> change(s, s.with(emptySet(), emptySet(), emptySet())) }
+            .setNegativeButton(tr("Отмена", "Cancel"), null).show()
+    }
+
+    // ------------------------------------------------------------------ the way between two stops
+
+    private fun loadTrips(s: Stop) {
+        if (trips[s.key]?.let { SystemClock.elapsedRealtime() - it.at < 25_000 } == true || !busy.add(s.key)) return
+        io.execute {
+            val r = runCatching { Trip.fetch(s, maxOf(6, s.rows + 1)) } // one more: the first may leave before the next look
+            ui.post { busy -= s.key; trips[s.key] = Got(SystemClock.elapsedRealtime(), r.getOrNull() ?: trips[s.key]?.list, r.isFailure); showStops() }
         }
-        dialog.setOnDismissListener { ui.removeCallbacks(go) }
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show(); field.requestFocus()
+    }
+
+    private fun routeCard(s: Stop) = card().apply {
+        val g = trips[s.key]; val t = System.currentTimeMillis()
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(17f).apply { text = s.title; typeface = BOLD; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; if (look.neon) setTextColor(look.accent) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text(20f, ACCENT).apply { text = "⇄"; gravity = Gravity.CENTER; contentDescription = tr("Обратно", "The other way"); setOnClickListener { turn(s) } }, LinearLayout.LayoutParams(dp(44), dp(40)))
+            addView(text(22f, look.muted).apply { text = "⋮"; gravity = Gravity.CENTER; contentDescription = tr("Настроить маршрут", "Route settings"); setOnClickListener { stopMenu(s, it) } }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        })
+        val l = g?.list.orEmpty().filter { it.start > t - 30_000 }.take(if (s.rows > 0) s.rows else 4)
+        l.forEach { addView(tripRow(it, t)) }
+        val note = when { l.isEmpty() -> if (g == null) tr("Ищу маршруты…", "Looking for ways…") else if (g.failed) tr("Нет связи", "No connection") else tr("Маршрутов не нашлось", "No way found"); g?.failed == true -> tr("Нет связи, показано последнее", "No connection, showing the last data"); else -> null }
+        if (note != null) addView(text(14f, look.muted).apply { text = note })
+    }
+
+    private fun turn(s: Stop) { val b = s.back(); if (stops.none { it.same(b) }) { keep(stops.map { if (it.same(s)) b else it }); loadStop(b) } }
+
+    /** Leaving and arriving, the lines on the way, how long it takes; a tap shows all parts. */
+    private fun tripRow(x: Trip, t: Long) = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(6)); setOnClickListener { details(x) }
+        val z = ZoneId.systemDefault(); val first = x.rides.firstOrNull(); val off = x.rides.any { it.cancelled }; val m = ((x.start - t) / 60_000).toInt()
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(18f).apply { typeface = BOLD; text = "${soon(x.start, t, z)} → ${clock(x.end, z)}" }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (first != null && first.live && first.late != 0) addView(text(13f, if (first.late > 1) LATE else 0xFF5FD08A.toInt()).apply { text = if (first.late > 0) "+${first.late}" else "−${-first.late}"; setPadding(0, 0, dp(8), 0) })
+            addView(text(16f, if (off) LATE else if (first?.live == true) ACCENT else look.text).apply { typeface = BOLD; text = when { off -> tr("отменён", "cancelled"); m < 1 -> tr("сейчас", "now"); m < 60 -> tr("$m мин", "$m min"); else -> tr("${m / 60} ч ${m % 60} мин", "${m / 60} h ${m % 60} min") } })
+        })
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, 0)
+            fun small(s: String, end: Int = 6) = addView(text(13f, look.muted).apply { text = s; maxLines = 1; setPadding(0, 0, dp(end), 0) })
+            fun long(l: Trip.Leg?) = l != null && l.walk && l.end - l.start >= 60_000
+            fun minutes(l: Trip.Leg) = (l.end - l.start) / 60_000
+            if (first == null) small(tr("пешком", "on foot")) else {
+                if (long(x.legs.first())) small(tr("пешком ${minutes(x.legs.first())}", "walk ${minutes(x.legs.first())}"))
+                x.rides.forEach { addView(badge(it.line, it.color, 32).apply { textSize = 13f }, LinearLayout.LayoutParams(-2, dp(21)).apply { marginEnd = dp(5) }) }
+                if (long(x.legs.last())) small(tr("пешком ${minutes(x.legs.last())}", "walk ${minutes(x.legs.last())}"))
+            }
+            addView(text(13f, look.muted).apply {
+                gravity = Gravity.END; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                val d = (x.end - x.start) / 60_000
+                text = (if (d < 60) tr("$d мин", "$d min") else tr("${d / 60} ч ${d % 60} мин", "${d / 60} h ${d % 60} min")) + tr(" в пути", "") + if (first == null) "" else ", " + changes(x.transfers)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        if (off) alpha = 0.6f
+        contentDescription = "${clock(x.start, z)} → ${clock(x.end, z)}, " + x.rides.joinToString { it.line } + ", " + changes(x.transfers)
+    }
+
+    private fun changes(n: Int) = if (n == 0) tr("прямой", "direct") else tr("$n пересад" + when { n % 10 == 1 && n % 100 != 11 -> "ка"; n % 10 in 2..4 && n % 100 !in 12..14 -> "ки"; else -> "ок" }, "$n change" + if (n == 1) "" else "s")
+
+    private fun details(x: Trip) {
+        val z = ZoneId.systemDefault(); val s = SpannableStringBuilder()
+        fun bold(a: String) { val i = s.length; s.append(a); s.setSpan(android.text.style.StyleSpan(Typeface.BOLD), i, s.length, 0) }
+        x.legs.forEachIndexed { i, l ->
+            if (i > 0) s.append("\n\n")
+            val m = (l.end - l.start) / 60_000
+            if (l.walk) s.append(if (l.from == l.to) tr("Пересадка, $m мин", "Change, $m min") else tr("Пешком $m мин до ${l.to}", "Walk $m min to ${l.to}")) else {
+                bold(clock(l.start, z)); s.append("  ${l.from}" + if (l.track.isEmpty()) "" else " · ${l.track}")
+                s.append("\n"); bold(l.line); s.append(" → ${l.head}, " + tr("$m мин", "$m min") + if (l.cancelled) tr(", отменён", ", cancelled") else if (l.live && l.late > 0) tr(", опаздывает на ${l.late}", ", ${l.late} late") else "")
+                s.append("\n"); bold(clock(l.end, z)); s.append("  ${l.to}")
+            }
+        }
+        AlertDialog.Builder(act).setTitle("${clock(x.start, z)} → ${clock(x.end, z)}").setMessage(s).setPositiveButton("OK", null).show()
+    }
+
+    // ------------------------------------------------------------------ adding
+
+    @SuppressLint("MissingPermission")
+    private fun add() {
+        val here = if (allowed(false)) lm.allProviders.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.elapsedRealtimeNanos }?.takeIf { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < 2 * 3600_000_000_000L } else null
+        val mine = sets.flatMap { it.stops }.flatMap { s -> listOf(Found(s.id, s.name)) + if (s.isRoute) listOf(Found(s.to, s.toName)) else emptyList() }.distinctBy { it.name }
+        fun put(s: Stop) {
+            if (stops.any { it.same(s) }) return Toast.makeText(act, tr("Уже есть в этом наборе", "Already in this set"), Toast.LENGTH_SHORT).show()
+            keep(stops + s); loadStop(s)
+            boards.post { boards.getChildAt(boards.childCount - 1)?.let { scroll.smoothScrollTo(0, boards.top + it.top - dp(60)) } }
+        }
+        Adder(act, here, weather, mine, { put(Stop(it.id, it.name)) }, { a, b -> put(Stop(a.id, a.name, to = b.id, toName = b.name)) }).show()
     }
 
     companion object {
         const val REQ_PLACE = 7
+        private const val LATE = 0xFFFF7A5C.toInt()
         private val io = Executors.newFixedThreadPool(2)
         fun degrees(t: Double) = t.roundToInt().let { if (it < 0) "−${-it}°" else "$it°" }
         fun clock(t: Long, z: ZoneId): String = Instant.ofEpochMilli(t).atZone(z).let { "%d:%02d".format(it.hour, it.minute) }
     }
-}
-
-/** The speed of the last five minutes. */
-class SpeedGraph(ctx: android.content.Context) : View(ctx) {
-    private val look = Look.now
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2.5f).toFloat(); strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND; color = look.accent }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Look.alpha(look.text, 0x22); strokeWidth = 1f }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.muted; textSize = dp(11).toFloat() }
-    fun add(t: Long, v: Float) { points += t to v; while (points.isNotEmpty() && points[0].first < t - SPAN) points.removeAt(0); invalidate() }
-    fun last() = points.lastOrNull()?.second ?: 0f
-    fun top() = points.maxOfOrNull { it.second } ?: 0f
-    fun any() = points.isNotEmpty() && points.last().first > SystemClock.elapsedRealtime() - SPAN
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fill.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), Look.alpha(look.accent, 0x50), Look.alpha(look.accent, 0), Shader.TileMode.CLAMP) }
-    override fun onDraw(c: Canvas) {
-        val now = SystemClock.elapsedRealtime(); val pad = dp(6).toFloat(); val h = height - 2 * pad
-        val most = listOf(10, 20, 40, 60, 80, 120, 160, 200, 300, 400, 1200).first { it >= top() }
-        for (i in 0..2) (pad + h * i / 2).let { c.drawLine(0f, it, width.toFloat(), it, grid) }
-        c.drawText("$most", 0f, pad + label.textSize + 2, label)
-        if (look.neon) line.apply { val k = if (Flow.on) Flow.color(Flow.t / 7) else look.accent; color = Look.blend(k, -1, 0.25f); setShadowLayer(dp(6).toFloat(), 0f, 0f, k) }
-        fun x(t: Long) = width * (1 - (now - t) / SPAN.toFloat())
-        fun y(v: Float) = pad + h * (1 - v / most)
-        var i = 0
-        while (i < points.size) { // a pause in the measurement leaves a gap
-            var j = i; while (j + 1 < points.size && points[j + 1].first - points[j].first < 8000) j++
-            val p = Path().apply { moveTo(x(points[i].first), y(points[i].second)); for (n in i + 1..j) lineTo(x(points[n].first), y(points[n].second)) }
-            if (j > i) { c.drawPath(Path(p).apply { lineTo(x(points[j].first), pad + h); lineTo(x(points[i].first), pad + h); close() }, fill); c.drawPath(p, line) }
-            i = j + 1
-        }
-    }
-    private companion object { const val SPAN = 5 * 60_000L; val points = ArrayList<Pair<Long, Float>>() }
 }
 
 /** Weather signs drawn with thin lines, like the neon icons. */

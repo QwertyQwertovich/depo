@@ -60,7 +60,7 @@ class LockService : Service() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) LockService.sync(c)
+        if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) { LockService.sync(c); Since.channels(c); Since.refresh(c) }
     }
 }
 
@@ -86,7 +86,7 @@ class Notes : NotificationListenerService() {
                 if (!ranks.getRanking(n.key, r)) return@mapNotNull null
                 val vis = r.lockscreenVisibilityOverride
                 val group = n.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-                if (group || r.importance <= NotificationManager.IMPORTANCE_MIN || n.packageName == s.packageName ||
+                if (group || r.importance <= NotificationManager.IMPORTANCE_MIN ||
                     n.notification.visibility == Notification.VISIBILITY_SECRET || vis == Notification.VISIBILITY_SECRET) null
                 else Note(n, vis == Notification.VISIBILITY_PRIVATE)
             }.sortedByDescending { it.n.postTime }
