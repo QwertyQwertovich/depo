@@ -1,5 +1,5 @@
 {
-  "rev": 6,
+  "rev": 7,
   "apps": [
     {
       "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
@@ -66,6 +66,17 @@
         "en": "A launcher without the clutter.\n\n• One grid for apps and widgets\n• Swipe up for all apps in alphabetical order, with search and a letter column\n• Swipe left for apps sorted by number of launches or time spent\n• Swipe right for weather, departures from your stops and connections between two stops\n• Swipe right again for speed, a noise meter and power saving\n• Swipe left twice for a time counter with alerts and history\n• Themes, including Neon with animation and live wallpapers\n• Adjustable grid size and labels"
       },
       "repo": "QwertyQwertovich/depo", "source": "apps/perron", "tagPrefix": "perron-", "asset": "Perron.apk", "minSdk": 29,
+      "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
+    },
+    {
+      "id": "iskra", "pkg": "de.iskra.tram", "icon": "https://qwertyqwertovich.github.io/depo/icons/iskra.png", "name": { "ru": "Искра", "en": "Iskra" }, "color": "#B8791A", "shots": 1,
+      "category": { "ru": "Игры", "en": "Games" },
+      "tagline": { "ru": "Трамвайный симулятор на картах TrumGame и OSM", "en": "A tram simulator on TrumGame and OSM maps" },
+      "about": {
+        "ru": "Смена за контроллером трамвая: остановки, расписание, стрелки, погода и время суток. Порт TrumGame, физика и управление как в оригинале.\n\n• 27 карт работают без интернета, среди них Санкт-Петербург, Halle, Йена и Рейн-Рур\n• Около двух тысяч вагонов на выбор\n• Контроллер ведётся одним движением пальца\n• Новые карты и модели скачиваются прямо в игре\n• Игра-основа: Тарас Березняк. Порт: Qwerty Qwertovich",
+        "en": "A shift at the tram controller: stops, a timetable, switches, weather and time of day. A port of TrumGame with the original physics and controls. The game is in Russian.\n\n• 27 maps work offline, including St Petersburg, Halle, Jena and Rhine-Ruhr\n• About two thousand vehicles to choose from\n• The controller follows one motion of your finger\n• New maps and models download inside the game\n• Original game: Taras Bereznyak. Port: Qwerty Qwertovich"
+      },
+      "repo": "QwertyQwertovich/depo", "source": "", "tagPrefix": "iskra-", "asset": "Iskra.apk", "minSdk": 29,
       "cert": "e40fdf64828179241312764aa8737ff2b1e857d39e2d621fd9e555573054a4d8"
     },
     {

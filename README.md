@@ -14,6 +14,7 @@ My Android apps and sites in one place: a store app, a website and the source co
 | <img src="docs/icons/telemetry.svg" width="40"> | [Telemetry · Телеметрия](https://qwertyqwertovich.github.io/depo/telemetry/) | GPS, network, sensors, temperatures · GPS, сеть, датчики, температуры | [apps/telemetry](apps/telemetry) |
 | <img src="docs/icons/otschet.svg" width="40"> | [Elapsed · Отсчёт](https://qwertyqwertovich.github.io/depo/otschet/) | Time since you tapped Start · Сколько времени прошло | [apps/otschet](apps/otschet) |
 | <img src="docs/icons/perron.svg" width="40"> | [Perron · Перрон](https://qwertyqwertovich.github.io/depo/perron/) | A launcher without the clutter · Лаунчер без лишнего | [apps/perron](apps/perron) |
+| <img src="docs/icons/iskra.png" width="40"> | [Iskra · Искра](https://qwertyqwertovich.github.io/depo/iskra/) | A tram simulator on TrumGame and OSM maps · Трамвайный симулятор на картах TrumGame и OSM | |
 | <img src="docs/icons/zelevar.png" width="40"> | [Potion Brewer · Зельевар](https://qwertyqwertovich.github.io/depo/zelevar/) | A potion sorting puzzle · Головоломка | [zelevar](https://github.com/QwertyQwertovich/zelevar) |
 
 ## Layout
