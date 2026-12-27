@@ -1,5 +1,5 @@
 {
-  "rev": 7,
+  "rev": 8,
   "apps": [
     {
       "id": "railnav", "pkg": "de.railnav", "name": "RailNav", "color": "#C0102A", "shots": 2,
@@ -105,6 +105,8 @@
   "sites": [
     { "id": "transit", "name": "Transit Live", "icon": "https://qwertyqwertovich.github.io/depo/icons/transit.png", "tagline": { "ru": "Живая карта транспорта Европы и мира в браузере", "en": "A live map of public transport in Europe and beyond" }, "url": "https://transit.alexkharitonov.dev/" },
     { "id": "bucket", "name": { "ru": "Бакет", "en": "Bucket" }, "tagline": { "ru": "Тамагочи-парк петербургских трамваев. Вход через Telegram", "en": "A tamagotchi fleet of St Petersburg trams. Sign in with Telegram, in Russian" }, "url": "https://bucket.alexkharitonov.dev/bucket_game/" },
+    { "id": "bucketbot", "name": { "ru": "Бакет в Telegram", "en": "Bucket on Telegram" }, "icon": "https://qwertyqwertovich.github.io/depo/icons/bucketbot.png", "tagline": { "ru": "Та же игра через бота @bucket_utm_bot", "en": "The same game through @bucket_utm_bot, in Russian" }, "url": "https://t.me/bucket_utm_bot" },
+    { "id": "iskra", "name": { "ru": "Искра", "en": "Iskra" }, "icon": "https://qwertyqwertovich.github.io/depo/icons/iskra.png", "tagline": { "ru": "Трамвайный симулятор прямо в браузере", "en": "A tram simulator right in the browser, in Russian" }, "url": "https://iskra.alexkharitonov.dev/" },
     { "id": "zelevar", "name": { "ru": "Зельевар онлайн", "en": "Potion Brewer online" }, "tagline": { "ru": "Та же головоломка прямо в браузере", "en": "The same puzzle right in the browser" }, "url": "https://qwertyqwertovich.github.io/zelevar/" },
     { "id": "electro", "name": { "ru": "Карта электротранспорта", "en": "Electric transport map" }, "tagline": { "ru": "Трамваи, троллейбусы и метро по городам мира", "en": "Trams, trolleybuses and metros of the world, in Russian" }, "url": "https://qwertyqwertovich.github.io/electro-map/" }
   ]
